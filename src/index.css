@@ -1,8 +1,50 @@
+/* Selawik: Microsoft's open-source (OFL) metric-compatible Segoe UI fallback,
+   used on macOS/Linux/Android where Segoe UI Variable is not installed. */
+@font-face {
+  font-family: "Selawik";
+  src: url("/fonts/selawik/Selawik-Light.ttf") format("truetype");
+  font-weight: 300;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Selawik";
+  src: url("/fonts/selawik/Selawik-Regular.ttf") format("truetype");
+  font-weight: 400 500;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Selawik";
+  src: url("/fonts/selawik/Selawik-Bold.ttf") format("truetype");
+  font-weight: 600 700;
+  font-display: swap;
+}
+
 :root {
-  /* Fonts — Segoe UI Variable first (Win11 Fluent) */
+  /* Fonts — Segoe UI Variable first (Win11 Fluent), Selawik off-Windows */
   --font-family:
-    "Segoe UI Variable", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto,
-    Helvetica, Arial, sans-serif;
+    "Segoe UI Variable Text", "Segoe UI Variable", "Segoe UI", "Selawik",
+    -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+  --font-family-display:
+    "Segoe UI Variable Display", "Segoe UI Variable", "Segoe UI", "Selawik",
+    -apple-system, BlinkMacSystemFont, Roboto, Helvetica, Arial, sans-serif;
+
+  /* Fluent type ramp (size / line-height) */
+  --type-caption: 12px;
+  --type-caption-lh: 16px;
+  --type-body: 14px;
+  --type-body-lh: 20px;
+  --type-subtitle: 20px;
+  --type-subtitle-lh: 28px;
+  --type-title: 28px;
+  --type-title-lh: 36px;
+
+  /* Fluent motion (WinUI ControlFastOutSlowIn + durations) */
+  --ease-decelerate: cubic-bezier(0, 0, 0, 1);
+  --ease-accelerate: cubic-bezier(1, 0, 1, 1);
+  --ease-standard: cubic-bezier(0.55, 0.55, 0, 1);
+  --duration-fast: 167ms;
+  --duration-normal: 250ms;
+  --duration-slow: 333ms;
 
   /* Theme Defaults (Light Theme) */
   --bg-color: rgba(243, 243, 243, 0.85);

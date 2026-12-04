@@ -1,5 +1,4 @@
 import React, { useRef, useState } from "react";
-import { ExternalLink } from "lucide-react";
 import { useFS } from "../../context/FSContext";
 import type { VFSNode } from "../../context/FSContext";
 import { useWindow } from "../../context/WindowContext";
@@ -90,7 +89,12 @@ export const DesktopIcon: React.FC<DesktopIconProps> = ({
             <EdgeIcon size={size} />
           </span>
           <span className="desktop-shortcut-badge">
-            <ExternalLink size={10} strokeWidth={2.4} />
+            <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+              <path
+                d="M2.5 10.5C2.5 6.6 4.6 4.6 8 4.6V2.5l3 3.2-3 3.2V6.8c-2.6 0-4.3 1.2-5.5 3.7z"
+                fill="currentColor"
+              />
+            </svg>
           </span>
         </span>
       );

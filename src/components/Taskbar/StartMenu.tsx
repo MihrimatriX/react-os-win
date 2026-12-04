@@ -151,7 +151,7 @@ export const StartMenu: React.FC = () => {
                 title={app.title}
               >
                 <span className="grid-app-icon">
-                  <AppWindowIcon appId={app.id} size={28} />
+                  <AppWindowIcon appId={app.id} size={32} />
                 </span>
                 <span className="grid-app-name">{app.title}</span>
               </button>

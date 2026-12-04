@@ -35,7 +35,7 @@
 }
 
 .notif-title {
-  font-size: 14px;
+  font-size: var(--type-body);
   font-weight: 600;
   color: var(--text-color);
 }
@@ -61,7 +61,7 @@
 .clear-all-btn {
   background: transparent;
   border: none;
-  font-size: 12px;
+  font-size: var(--type-caption);
   font-weight: 500;
   color: var(--accent-color);
   cursor: pointer;
@@ -99,7 +99,7 @@
   border: 1px dashed var(--border-color);
   border-radius: var(--overlay-corner-radius);
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: var(--type-caption);
   text-align: center;
 }
 
@@ -148,19 +148,19 @@
 }
 
 .notif-app-name {
-  font-size: 13px;
+  font-size: var(--type-body);
   font-weight: 600;
   color: var(--text-color);
 }
 
 .notif-time {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--type-caption);
   color: var(--text-muted);
 }
 
 .notif-card-body {
-  font-size: 12.5px;
+  font-size: var(--type-caption);
   color: var(--text-color);
   line-height: 1.4;
   opacity: 0.9;
@@ -207,7 +207,7 @@
 }
 
 .calendar-today-button {
-  font-size: 14px;
+  font-size: var(--type-body);
   font-weight: 600;
   color: var(--text-color);
   text-transform: capitalize;
@@ -253,7 +253,7 @@
 }
 
 .weekday-label {
-  font-size: 12px;
+  font-size: var(--type-caption);
   font-weight: 600;
   color: var(--text-muted);
   padding: 4px 0;
@@ -271,7 +271,7 @@
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  font-size: 13px;
+  font-size: var(--type-body);
   color: var(--text-color);
   cursor: pointer;
   transition: background-color 0.12s ease, color 0.12s ease;
