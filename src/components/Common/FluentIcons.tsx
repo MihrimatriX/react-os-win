@@ -57,6 +57,29 @@ import {
   WeatherSunnyRegular,
   Wifi1Regular,
   WifiOffRegular,
+  ArrowLeftRegular,
+  ArrowRightRegular,
+  ArrowUpRegular,
+  CutRegular,
+  ClipboardPasteRegular,
+  ShareRegular,
+  ArrowSortRegular,
+  MoreHorizontalRegular,
+  InfoRegular,
+  HomeRegular,
+  ListRegular,
+  AppsListDetailRegular,
+  SaveRegular,
+  ArrowUndoRegular,
+  TextWrapRegular,
+  ZoomInRegular,
+  DocumentRegular,
+  ArrowDownRegular,
+  PanelRightRegular,
+  FolderRegular,
+  CalendarClockRegular,
+  SelectAllOnRegular,
+  ArrowSwapRegular,
   type FluentIcon,
 } from "@fluentui/react-icons";
 
@@ -138,3 +161,34 @@ export const VolumeX = wrap(SpeakerMuteRegular);
 export const Wifi = wrap(Wifi1Regular);
 export const WifiOff = wrap(WifiOffRegular);
 export const X = wrap(DismissRegular);
+
+// Fluent-named glyphs for app command bars (Explorer, Notepad).
+export const ArrowLeft = wrap(ArrowLeftRegular);
+export const ArrowRight = wrap(ArrowRightRegular);
+export const ArrowUp = wrap(ArrowUpRegular);
+export const ArrowDown = wrap(ArrowDownRegular);
+export const Cut = wrap(CutRegular);
+export const ClipboardPaste = wrap(ClipboardPasteRegular);
+export const Share = wrap(ShareRegular);
+export const Rename = wrap(RenameRegular);
+export const Delete = wrap(DeleteRegular);
+export const ArrowSort = wrap(ArrowSortRegular);
+export const ViewGrid = wrap(GridRegular);
+export const MoreHorizontal = wrap(MoreHorizontalRegular);
+export const Info = wrap(InfoRegular);
+export const Home = wrap(HomeRegular);
+export const ViewList = wrap(ListRegular);
+export const ViewDetails = wrap(AppsListDetailRegular);
+export const Save = wrap(SaveRegular);
+export const Undo = wrap(ArrowUndoRegular);
+export const TextWrap = wrap(TextWrapRegular);
+export const ZoomIn = wrap(ZoomInRegular);
+export const DocumentGlyph = wrap(DocumentRegular);
+export const PanelRight = wrap(PanelRightRegular);
+export const FolderGlyph = wrap(FolderRegular);
+export const CalendarClock = wrap(CalendarClockRegular);
+export const SelectAll = wrap(SelectAllOnRegular);
+export const Replace = wrap(ArrowSwapRegular);
+export const Refresh = wrap(ArrowClockwiseRegular);
+export const Dismiss = wrap(DismissRegular);
+export const Checkmark = wrap(CheckmarkRegular);

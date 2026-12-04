@@ -1,0 +1,148 @@
+/* Windows 11 caption tabs (Notepad / File Explorer). The active tab uses the
+   app's header layer colour so it flows into the command area below. */
+.window-container {
+  --app-header-layer: #2c2c2c;
+  --app-content-layer: #191919;
+}
+
+[data-theme="light"] .window-container {
+  --app-header-layer: #f9f9f9;
+  --app-content-layer: #ffffff;
+}
+
+.window-titlebar.has-tabs {
+  height: 40px;
+  align-items: stretch;
+  padding-left: 8px;
+}
+
+.window-titlebar.has-tabs .titlebar-controls {
+  height: 32px;
+  align-self: flex-start;
+}
+
+.titlebar-tabs {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: flex-end;
+  padding-right: 48px; /* free caption space to drag the window */
+}
+
+.caption-tabs {
+  display: flex;
+  align-items: flex-end;
+  min-width: 0;
+  height: 100%;
+  padding-top: 6px;
+}
+
+.caption-tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 0 1 240px;
+  min-width: 72px;
+  height: 34px;
+  padding: 0 4px 0 12px;
+  border-radius: 8px 8px 0 0;
+  font-size: var(--type-caption);
+  color: var(--text-color);
+  cursor: default;
+  outline: none;
+}
+
+.caption-tab:not(.active):hover {
+  background: var(--subtle-fill-hover);
+  height: 30px;
+  margin-bottom: 4px;
+  border-radius: 6px;
+}
+
+.caption-tab.active {
+  background: var(--app-header-layer);
+  box-shadow: 0 0 0 1px var(--border-color);
+  clip-path: inset(-1px -1px 0 -1px);
+}
+
+.caption-tab.separated::after {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 10px;
+  bottom: 8px;
+  width: 1px;
+  background: var(--border-color);
+}
+
+.caption-tab:focus-visible {
+  outline: 2px solid var(--text-color);
+  outline-offset: -2px;
+}
+
+.caption-tab-icon {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.caption-tab-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.caption-tab-close {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-color);
+}
+
+.caption-tab-close:hover {
+  background: var(--subtle-fill-hover);
+}
+
+.caption-tab-dot {
+  display: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-color);
+}
+
+.caption-tab.dirty:not(:hover) .caption-tab-close svg {
+  display: none;
+}
+
+.caption-tab.dirty:not(:hover) .caption-tab-dot {
+  display: block;
+}
+
+.caption-tab-new {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  margin: 0 0 4px 4px;
+  flex-shrink: 0;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-color);
+}
+
+.caption-tab-new:hover {
+  background: var(--subtle-fill-hover);
+}
