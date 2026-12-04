@@ -52,12 +52,29 @@
 }
 
 .widget-icon {
-  font-size: 16px;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.widget-text {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  line-height: 16px;
+  text-align: left;
 }
 
 .widget-temp {
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: var(--type-caption);
+  font-weight: 600;
+}
+
+.widget-condition {
+  font-size: var(--type-caption);
+  color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .taskbar-center-icons {
@@ -107,9 +124,7 @@
   background: transparent;
   cursor: default;
   position: relative;
-  transition:
-    background-color 0.12s ease,
-    transform 0.1s ease;
+  transition: background-color 0.12s ease;
   flex: 0 0 auto;
   color: var(--text-color);
 }
@@ -118,9 +133,21 @@
   background-color: var(--subtle-fill-hover);
 }
 
+/* Win11 shrinks the glyph (not the button) while pressed */
 .taskbar-btn:active {
-  transform: scale(0.92);
   background-color: var(--subtle-fill-pressed);
+}
+
+.taskbar-btn > svg,
+.taskbar-btn > img,
+.taskbar-btn .app-icon-visual {
+  transition: transform var(--duration-fast) var(--ease-decelerate);
+}
+
+.taskbar-btn:active > svg,
+.taskbar-btn:active > img,
+.taskbar-btn:active .app-icon-visual {
+  transform: scale(0.86);
 }
 
 .taskbar-btn.start-button.active,
@@ -128,27 +155,10 @@
   background-color: var(--subtle-fill-selected);
 }
 
-.taskbar-btn.start-button svg {
-  filter: drop-shadow(0 0.5px 1px rgba(0, 0, 0, 0.25));
-}
-
-.taskbar-separator {
-  width: 1px;
-  height: 20px;
-  background-color: var(--border-color);
-  margin: 0 6px;
-  opacity: 0.9;
-  flex: 0 0 auto;
-}
-
 /* Active app indicators */
 .app-icon-btn {
   display: flex;
   flex-direction: column;
-}
-
-.app-icon-btn.open {
-  background-color: var(--subtle-fill);
 }
 
 .app-icon-btn.active {
@@ -160,8 +170,6 @@
   place-items: center;
   width: 24px;
   height: 24px;
-  filter: drop-shadow(0 1px 1.5px rgba(0, 0, 0, 0.28));
-  transition: transform 0.12s ease;
 }
 
 .app-icon-visual img {
@@ -169,10 +177,6 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
-}
-
-.app-icon-btn:hover .app-icon-visual {
-  transform: translateY(-1px);
 }
 
 .app-status-bar {
@@ -200,13 +204,13 @@
   width: 16px;
   opacity: 1;
   background-color: var(--accent-color);
-  box-shadow: 0 0 8px color-mix(in srgb, var(--accent-color) 55%, transparent);
 }
 
 /* Taskbar jump-list / context menu sits above the bar */
-.taskbar-context-menu {
+.context-menu.taskbar-context-menu {
   position: absolute;
   bottom: calc(100% + 8px);
+  animation-name: contextMenuRevealUp;
   z-index: 1000001;
   width: 240px;
   border-radius: var(--overlay-corner-radius);
@@ -215,7 +219,7 @@
 
 .taskbar-jump-title {
   padding: 8px 12px 6px;
-  font-size: 12px;
+  font-size: var(--type-caption);
   font-weight: 600;
   color: var(--text-muted);
   border-bottom: 1px solid var(--border-color);
@@ -272,12 +276,11 @@
   gap: 6px;
   padding: 0 12px;
   height: 40px;
-  min-width: 88px;
   border-radius: 4px;
   border: none;
   background: transparent;
   color: var(--text-color);
-  font-size: 13px;
+  font-size: var(--type-body);
   cursor: default;
   flex: 0 0 auto;
   opacity: 1;
@@ -304,14 +307,6 @@
 
 .tray-group-btn.active {
   background-color: var(--subtle-fill-selected);
-}
-
-.tray-battery-text {
-  font-size: 12px;
-  font-weight: 500;
-  margin-left: -2px;
-  font-variant-numeric: tabular-nums;
-  letter-spacing: 0.01em;
 }
 
 .tray-clock-btn {
@@ -362,19 +357,17 @@
 .show-desktop-button:hover,
 .show-desktop-button.active {
   background: var(--subtle-fill-hover);
-  border-left-color: var(--accent-color);
 }
 
 .clock-time {
-  font-size: 12px;
-  font-weight: 500;
+  font-size: var(--type-caption);
+  font-weight: 400;
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
 }
 
 .clock-date {
-  font-size: 12px;
-  opacity: 0.92;
+  font-size: var(--type-caption);
   font-variant-numeric: tabular-nums;
 }
 
@@ -447,8 +440,7 @@
     justify-content: center;
   }
 
-  .widget-temp,
-  .tray-battery-text {
+  .widget-text {
     display: none;
   }
 
@@ -471,14 +463,8 @@
 
   .taskbar-left-widgets,
   .hidden-icons-btn,
-  .taskbar-separator,
   .search-button,
   .clock-date {
-    display: none;
-  }
-
-  /* Keep core tray icons (wifi/volume/battery/clock) visible */
-  .security-btn {
     display: none;
   }
 
@@ -522,9 +508,7 @@
   width: 4px;
   opacity: 1;
   background-color: var(--accent-color);
-  box-shadow:
-    7px 0 0 0 var(--accent-color),
-    0 0 8px color-mix(in srgb, var(--accent-color) 55%, transparent);
+  box-shadow: 7px 0 0 0 var(--accent-color);
   transform: translateX(calc(-50% - 3.5px));
 }
 
@@ -537,26 +521,9 @@
   opacity: 0.55;
 }
 
-.app-instance-badge {
-  position: absolute;
-  top: 2px;
-  right: 2px;
-  min-width: 14px;
-  height: 14px;
-  padding: 0 3px;
-  border-radius: 7px;
-  font-size: 9px;
-  font-weight: 700;
-  line-height: 14px;
-  text-align: center;
-  color: #fff;
-  background: #c42b1c;
-  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.25);
-  pointer-events: none;
-}
 
 .context-menu-item.active {
-  background: color-mix(in srgb, var(--accent-color) 18%, transparent);
+  background: var(--subtle-fill-selected);
 }
 
 /* ── Win11-style taskbar window preview flyout ── */
@@ -792,7 +759,7 @@
   align-items: center;
   gap: 6px;
   padding: 0 2px;
-  font-size: 11px;
+  font-size: var(--type-caption);
   font-weight: 500;
   min-width: 0;
 }
@@ -801,4 +768,15 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+@keyframes contextMenuRevealUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

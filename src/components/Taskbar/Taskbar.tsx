@@ -388,13 +388,12 @@ export const Taskbar: React.FC = () => {
               <div className="context-menu-separator" />
               <div
                 className="context-menu-item"
-                style={{ color: "#ff3b30" }}
                 onClick={() => {
                   openWindows.forEach((w) => closeWindow(w.id));
                   setMenu(null);
                 }}
               >
-                <X size={14} className="context-menu-icon" style={{ color: "#ff3b30" }} />
+                <X size={14} className="context-menu-icon" />
                 <span>
                   {openWindows.length > 1
                     ? `Tüm pencereleri kapat (${openWindows.length})`
@@ -727,8 +726,18 @@ export const Taskbar: React.FC = () => {
         aria-label="Hava Durumu ve Widget'lar"
         aria-pressed={isWidgetsOpen}
       >
-        <span className="widget-icon">🌦️</span>
-        <span className="widget-temp">24°C</span>
+        <img
+          className="widget-icon"
+          src={`${import.meta.env.BASE_URL}icons/weather.png`}
+          alt=""
+          width={24}
+          height={24}
+          draggable={false}
+        />
+        <span className="widget-text">
+          <span className="widget-temp">24°C</span>
+          <span className="widget-condition">Parçalı bulutlu</span>
+        </span>
       </button>
 
       <div className="taskbar-center-icons">
@@ -805,7 +814,6 @@ export const Taskbar: React.FC = () => {
           </button>
         </div>
 
-        <div className="taskbar-separator" aria-hidden />
 
         <div className="taskbar-app-cluster">
           {taskbarEntries.map((entry) => {
@@ -1030,24 +1038,6 @@ export const Taskbar: React.FC = () => {
         </div>
 
         <button
-          className="tray-icon-btn security-btn"
-          onClick={(e) => {
-            e.stopPropagation();
-            setMenu(null);
-            openApp("settings", { tab: "privacy" });
-          }}
-          onContextMenu={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            openMenu({ kind: "tray", zone: "security", x: e.clientX });
-          }}
-          title="Windows Defender: Güvendesiniz"
-          aria-label="Windows Defender: Güvendesiniz"
-        >
-          <DefenderIcon size={16} />
-        </button>
-
-        <button
           className={`tray-group-btn ${isQuickSettingsOpen ? "active" : ""}`}
           onClick={handleQuickSettingsToggle}
           onContextMenu={(e) => {
@@ -1077,7 +1067,6 @@ export const Taskbar: React.FC = () => {
           />
           {volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
           <Battery size={16} style={{ color: "#4cd964" }} />
-          <span className="tray-battery-text">%100</span>
         </button>
 
         <button

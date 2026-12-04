@@ -14,10 +14,13 @@ import {
   Globe,
   User,
   AlertCircle,
-  Minus,
-  Square,
-  Copy,
 } from "lucide-react";
+import {
+  CaptionCloseGlyph,
+  CaptionMaximizeGlyph,
+  CaptionMinimizeGlyph,
+  CaptionRestoreGlyph,
+} from "../Common/Win11Icons";
 import { useWindow } from "../../context/WindowContext";
 import { useFS } from "../../context/FSContext";
 import {
@@ -747,7 +750,7 @@ Dockerfile`}</pre>
             title="Küçült"
             onClick={() => minimizeWindow(winId)}
           >
-            <Minus size={14} />
+            <CaptionMinimizeGlyph />
           </button>
           <button
             type="button"
@@ -755,7 +758,7 @@ Dockerfile`}</pre>
             title={isMaximized ? "Aşağı Ekran" : "Ekranı Kapla"}
             onClick={() => maximizeWindow(winId)}
           >
-            {isMaximized ? <Copy size={11} /> : <Square size={11} />}
+            {isMaximized ? <CaptionRestoreGlyph /> : <CaptionMaximizeGlyph />}
           </button>
           <button
             type="button"
@@ -763,7 +766,7 @@ Dockerfile`}</pre>
             title="Kapat"
             onClick={() => closeWindow(winId)}
           >
-            <X size={14} />
+            <CaptionCloseGlyph />
           </button>
         </div>
       </div>

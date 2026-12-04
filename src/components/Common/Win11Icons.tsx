@@ -175,3 +175,41 @@ export const AppWindowIcon: React.FC<AppWindowIconProps> = ({
   const src = APP_ICON_SRC[appId] ?? FALLBACK_SRC;
   return <GlyphImg src={src} size={size} className={className} />;
 };
+
+/* ── Caption button glyphs (Segoe Fluent Icons E921/E922/E923/E8BB) ──
+   10×10, hairline strokes, drawn crisp at 1px like the real title bar. */
+const captionSvgProps = {
+  width: 10,
+  height: 10,
+  viewBox: "0 0 10 10",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 1,
+  shapeRendering: "geometricPrecision" as const,
+  "aria-hidden": true,
+};
+
+export const CaptionMinimizeGlyph: React.FC = () => (
+  <svg {...captionSvgProps}>
+    <path d="M0 5.5h10" />
+  </svg>
+);
+
+export const CaptionMaximizeGlyph: React.FC = () => (
+  <svg {...captionSvgProps}>
+    <rect x="0.5" y="0.5" width="9" height="9" rx="1.5" />
+  </svg>
+);
+
+export const CaptionRestoreGlyph: React.FC = () => (
+  <svg {...captionSvgProps}>
+    <rect x="0.5" y="2.5" width="7" height="7" rx="1.5" />
+    <path d="M2.5 0.5h5.5a1.5 1.5 0 0 1 1.5 1.5v5.5" />
+  </svg>
+);
+
+export const CaptionCloseGlyph: React.FC = () => (
+  <svg {...captionSvgProps}>
+    <path d="M0.5 0.5l9 9M9.5 0.5l-9 9" />
+  </svg>
+);

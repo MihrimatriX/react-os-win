@@ -6,7 +6,12 @@ import type {
   AppWindow,
   SnapLayout,
 } from "../../context/WindowContext";
-import { Minus, Square, Copy, X } from "lucide-react";
+import {
+  CaptionCloseGlyph,
+  CaptionMaximizeGlyph,
+  CaptionMinimizeGlyph,
+  CaptionRestoreGlyph,
+} from "../Common/Win11Icons";
 import { AppWindowIcon } from "../Common/Win11Icons";
 import "./window.css";
 
@@ -384,7 +389,7 @@ export const Window: React.FC<WindowProps> = ({ win, children }) => {
               title="Küçült"
               aria-label={`${win.title} penceresini küçült`}
             >
-              <Minus size={14} />
+              <CaptionMinimizeGlyph />
             </button>
 
             <div
@@ -402,7 +407,7 @@ export const Window: React.FC<WindowProps> = ({ win, children }) => {
                     : `${win.title} penceresini ekranı kapla`
                 }
               >
-                {win.isMaximized ? <Copy size={11} /> : <Square size={11} />}
+                {win.isMaximized ? <CaptionRestoreGlyph /> : <CaptionMaximizeGlyph />}
               </button>
 
               {showSnapLayouts && !win.isMaximized && (
@@ -445,7 +450,7 @@ export const Window: React.FC<WindowProps> = ({ win, children }) => {
               title="Kapat"
               aria-label={`${win.title} penceresini kapat`}
             >
-              <X size={14} />
+              <CaptionCloseGlyph />
             </button>
           </div>
         </div>

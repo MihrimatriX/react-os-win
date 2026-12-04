@@ -1,5 +1,11 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { Minus, Square, Copy, X, Plus } from "lucide-react";
+import { X, Plus } from "lucide-react";
+import {
+  CaptionCloseGlyph,
+  CaptionMaximizeGlyph,
+  CaptionMinimizeGlyph,
+  CaptionRestoreGlyph,
+} from "../Common/Win11Icons";
 import { useFS } from "../../context/FSContext";
 import { useSystem } from "../../context/SystemContext";
 import { useWindow } from "../../context/WindowContext";
@@ -511,7 +517,7 @@ export const TerminalApp: React.FC<Props> = ({ winId }) => {
             title="Küçült"
             onClick={() => minimizeWindow(winId)}
           >
-            <Minus size={14} />
+            <CaptionMinimizeGlyph />
           </button>
           <button
             type="button"
@@ -519,7 +525,7 @@ export const TerminalApp: React.FC<Props> = ({ winId }) => {
             title={isMaximized ? "A\u015fa\u011f\u0131 Ekran" : "Ekran\u0131 Kapla"}
             onClick={() => maximizeWindow(winId)}
           >
-            {isMaximized ? <Copy size={11} /> : <Square size={11} />}
+            {isMaximized ? <CaptionRestoreGlyph /> : <CaptionMaximizeGlyph />}
           </button>
           <button
             type="button"
@@ -527,7 +533,7 @@ export const TerminalApp: React.FC<Props> = ({ winId }) => {
             title="Kapat"
             onClick={() => closeWindow(winId)}
           >
-            <X size={14} />
+            <CaptionCloseGlyph />
           </button>
         </div>
       </div>

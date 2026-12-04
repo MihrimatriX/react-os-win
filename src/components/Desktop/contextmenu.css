@@ -1,31 +1,46 @@
+/* Win11 (XAML MenuFlyout) context menu: 8px overlay radius, 4px inner
+   padding, ~32px rows at 14px body text, slide + fade reveal. */
 .context-menu {
   position: absolute;
   z-index: 10000;
   width: 248px;
-  border-radius: 8px;
-  padding: 6px;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.15);
-  font-size: 13px;
-  animation: fadeIn 0.15s ease-out;
+  border-radius: var(--overlay-corner-radius);
+  padding: 4px;
+  box-shadow: var(--flyout-shadow);
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
+  animation: contextMenuReveal var(--duration-normal) var(--ease-decelerate);
+}
+
+@keyframes contextMenuReveal {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .context-menu-item {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 8px 12px;
-  border-radius: 4px;
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: var(--control-corner-radius);
   cursor: default;
   color: var(--text-color);
-  transition: background-color 0.15s ease;
+  transition: background-color 0.083s ease;
 }
 
 .context-menu-item:hover {
-  background-color: rgba(255, 255, 255, 0.08);
+  background-color: var(--subtle-fill-hover);
 }
 
-[data-theme="light"] .context-menu-item:hover {
-  background-color: rgba(0, 0, 0, 0.04);
+.context-menu-item:active {
+  background-color: var(--subtle-fill-pressed);
 }
 
 .context-menu-icon {
@@ -44,7 +59,7 @@
 .context-menu-separator {
   height: 1px;
   background-color: var(--border-color);
-  margin: 5px 6px;
+  margin: 4px -4px;
 }
 
 .context-menu-item-with-submenu {
