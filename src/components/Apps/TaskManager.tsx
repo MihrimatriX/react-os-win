@@ -15,7 +15,7 @@ import {
   List,
   Server,
   Power,
-} from "lucide-react";
+} from "../Common/FluentIcons";
 import { AppWindowIcon } from "../Common/Win11Icons";
 import "./taskmgr.css";
 

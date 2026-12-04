@@ -22,9 +22,16 @@ import {
   Wifi,
   Moon,
   Sun,
-} from "lucide-react";
+  ArrowLeft,
+  Checkmark,
+  Image,
+  Lock,
+  Grid as StartGlyph,
+  Monitor as TaskbarGlyph,
+} from "../Common/FluentIcons";
 import { OS_USER } from "../../osUser";
-import { WALLPAPERS, isLiveWallpaper } from "../../wallpapers";
+import { LIVE_WALLPAPER_ID, STATIC_WALLPAPERS, WALLPAPERS, isLiveWallpaper } from "../../wallpapers";
+import { ACCENT_SWATCHES } from "../../accent";
 import LiveWallpaper from "../Desktop/LiveWallpaper";
 import {
   WIFI_SSID,
@@ -55,16 +62,56 @@ const SettingsSwitch: React.FC<{
   onClick: () => void;
   label: string;
 }> = ({ active, onClick, label }) => (
-  <button
-    type="button"
-    className={`settings-switch ${active ? "on" : ""}`}
-    onClick={onClick}
-    aria-pressed={active}
-    aria-label={label}
-  >
-    <span className="settings-switch-thumb" />
-  </button>
+  <span className="settings-switch-wrap">
+    <span className="settings-switch-text" aria-hidden="true">
+      {active ? "Açık" : "Kapalı"}
+    </span>
+    <button
+      type="button"
+      role="switch"
+      className={`settings-switch ${active ? "on" : ""}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        onClick();
+      }}
+      aria-checked={active}
+      aria-label={label}
+    >
+      <span className="settings-switch-thumb" />
+    </button>
+  </span>
 );
+
+type SubPage = "background" | "colors" | null;
+
+/** Ready-made themes: wallpaper + mode + accent, as in Personalisation › Themes. */
+const THEMES: { name: string; wallpaper: string; mode: "light" | "dark"; accent: string }[] = [
+  { name: "Windows (açık)", wallpaper: STATIC_WALLPAPERS[0], mode: "light", accent: "#0078d4" },
+  { name: "Windows (koyu)", wallpaper: STATIC_WALLPAPERS[0], mode: "dark", accent: "#0078d4" },
+  { name: "Canlı", wallpaper: LIVE_WALLPAPER_ID, mode: "dark", accent: "#8764b8" },
+  { name: "Gün batımı", wallpaper: STATIC_WALLPAPERS[1], mode: "dark", accent: "#ca5010" },
+  { name: "Akış", wallpaper: STATIC_WALLPAPERS[2], mode: "light", accent: "#0099bc" },
+  { name: "Parıltı", wallpaper: STATIC_WALLPAPERS[3], mode: "dark", accent: "#c239b3" },
+];
+
+const WallpaperSwatch: React.FC<{ wallpaper: string; className?: string; children?: React.ReactNode }> = ({
+  wallpaper,
+  className,
+  children,
+}) =>
+  isLiveWallpaper(wallpaper) ? (
+    <span className={`wallpaper-swatch wallpaper-thumb--live ${className ?? ""}`}>
+      <LiveWallpaper variant="thumb" />
+      {children}
+    </span>
+  ) : (
+    <span
+      className={`wallpaper-swatch ${className ?? ""}`}
+      style={{ backgroundImage: `url(${wallpaper})` }}
+    >
+      {children}
+    </span>
+  );
 
 const SettingsRow: React.FC<{
   icon?: React.ReactNode;
@@ -112,6 +159,8 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
   const {
     theme,
     setTheme,
+    accentColor,
+    setAccentColor,
     wallpaper,
     setWallpaper,
     wifi,
@@ -126,7 +175,33 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
     setEnergySaver,
   } = useSystem();
 
-  const [activeTab, setActiveTab] = useState<string>(params?.tab || "system");
+  const [nav, setNav] = useState<{ tab: string; sub: SubPage }>({
+    tab: params?.tab || "system",
+    sub: null,
+  });
+  const [navHistory, setNavHistory] = useState<{ tab: string; sub: SubPage }[]>([]);
+  const activeTab = nav.tab;
+  const goTo = (tab: string, sub: SubPage = null) => {
+    if (tab === nav.tab && sub === nav.sub) return;
+    setNavHistory((prev) => [...prev, nav]);
+    setNav({ tab, sub });
+  };
+  const setActiveTab = (tab: string) => goTo(tab);
+  const goBack = () => {
+    const previous = navHistory[navHistory.length - 1];
+    if (!previous) return;
+    setNavHistory((prev) => prev.slice(0, -1));
+    setNav(previous);
+  };
+  const [recentAccents, setRecentAccents] = useState<string[]>(() =>
+    [accentColor, "#0078d4", "#ca5010", "#107c10", "#8764b8"].filter(
+      (color, index, all) => all.indexOf(color) === index,
+    ).slice(0, 5),
+  );
+  const pickAccent = (color: string) => {
+    setAccentColor(color);
+    setRecentAccents((prev) => [color, ...prev.filter((c) => c !== color)].slice(0, 5));
+  };
   const [sidebarSearch, setSidebarSearch] = useState("");
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
   const [updateHeader, setUpdateHeader] = useState("Güncelsiniz");
@@ -165,7 +240,7 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
   // new params object per openApp, so re-requesting the same tab still switches.
   useEffect(() => {
     if (!params?.tab) return;
-    const timer = window.setTimeout(() => setActiveTab(params.tab as string), 0);
+    const timer = window.setTimeout(() => setNav({ tab: params.tab as string, sub: null }), 0);
     return () => window.clearTimeout(timer);
   }, [params]);
 
@@ -201,6 +276,16 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
   return (
     <div className="settings-app-container">
       <aside className="settings-sidebar">
+        <button
+          type="button"
+          className="settings-back"
+          onClick={goBack}
+          disabled={navHistory.length === 0}
+          aria-label="Geri"
+          title="Geri"
+        >
+          <ArrowLeft size={16} />
+        </button>
         <div className="sidebar-user-card">
           <img
             src={OS_USER.avatarUrl}
@@ -508,63 +593,197 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
 
         {/* PERSONALIZATION */}
         {activeTab === "personalization" && (
-          <div className="settings-tab-view animate-fade-in">
-            <h1 className="settings-title">Kişiselleştirme</h1>
-            <GroupCard title="Tema">
-              <div className="theme-selector-cards">
-                <button
-                  type="button"
-                  className={`theme-card ${theme === "light" ? "active" : ""}`}
-                  onClick={() => setTheme("light")}
-                >
-                  <div className="theme-card-preview light-preview" />
-                  <div className="theme-card-label">
-                    <Sun size={14} /> Açık
+          <div className="settings-tab-view animate-fade-in" key={nav.sub ?? "root"}>
+            <h1 className="settings-title settings-breadcrumb">
+              {nav.sub ? (
+                <>
+                  <button type="button" onClick={() => goTo("personalization")}>
+                    Kişiselleştirme
+                  </button>
+                  <ChevronRight size={20} />
+                  <span>{nav.sub === "background" ? "Arka plan" : "Renkler"}</span>
+                </>
+              ) : (
+                "Kişiselleştirme"
+              )}
+            </h1>
+
+            {nav.sub !== "colors" && (
+              <div className="personalize-hero">
+                <WallpaperSwatch wallpaper={wallpaper} className="personalize-preview">
+                  <span className={`personalize-preview-window ${theme}`}>
+                    <span className="ppw-bar" />
+                    <span className="ppw-accent" />
+                  </span>
+                  <span className={`personalize-preview-taskbar ${theme}`} />
+                </WallpaperSwatch>
+                {nav.sub === null && (
+                  <div className="personalize-themes">
+                    <span className="personalize-themes-title">Uygulamak için bir tema seçin</span>
+                    <div className="personalize-theme-grid">
+                      {THEMES.map((item) => {
+                        const active =
+                          item.wallpaper === wallpaper && item.mode === theme && item.accent === accentColor;
+                        return (
+                          <button
+                            type="button"
+                            key={item.name}
+                            title={item.name}
+                            aria-label={`${item.name} temasını uygula`}
+                            aria-pressed={active}
+                            className={`personalize-theme${active ? " active" : ""}`}
+                            onClick={() => {
+                              setWallpaper(item.wallpaper);
+                              setTheme(item.mode);
+                              pickAccent(item.accent);
+                            }}
+                          >
+                            <WallpaperSwatch wallpaper={item.wallpaper}>
+                              <span className={`personalize-theme-chip ${item.mode}`}>
+                                <span style={{ background: item.accent }} />
+                              </span>
+                            </WallpaperSwatch>
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
-                </button>
-                <button
-                  type="button"
-                  className={`theme-card ${theme === "dark" ? "active" : ""}`}
-                  onClick={() => setTheme("dark")}
-                >
-                  <div className="theme-card-preview dark-preview" />
-                  <div className="theme-card-label">
-                    <Moon size={14} /> Karanlık
+                )}
+              </div>
+            )}
+
+            {nav.sub === null && (
+              <GroupCard>
+                <SettingsRow
+                  icon={<Image size={20} />}
+                  title="Arka plan"
+                  desc="Resimler, düz renk, slayt gösterisi"
+                  onClick={() => goTo("personalization", "background")}
+                />
+                <SettingsRow
+                  icon={<Paintbrush size={20} />}
+                  title="Renkler"
+                  desc="Vurgu rengi, saydamlık efektleri, renk teması"
+                  onClick={() => goTo("personalization", "colors")}
+                />
+                <SettingsRow
+                  icon={<Lock size={20} />}
+                  title="Kilit ekranı"
+                  desc="Kilit ekranı resimleri, uygulamalar, animasyonlar"
+                />
+                <SettingsRow
+                  icon={<StartGlyph size={20} />}
+                  title="Başlat"
+                  desc="Son kullanılan uygulamalar ve öğeler, klasörler"
+                />
+                <SettingsRow
+                  icon={<TaskbarGlyph size={20} />}
+                  title="Görev çubuğu"
+                  desc="Görev çubuğu davranışları, sistem sabitlemeleri"
+                />
+              </GroupCard>
+            )}
+
+            {nav.sub === "background" && (
+              <GroupCard>
+                <SettingsRow
+                  icon={<Image size={20} />}
+                  title="Arka planınızı kişiselleştirin"
+                  desc="Seçtiğiniz resim tüm masaüstlerinde kullanılır"
+                  trailing={<span className="settings-row-value">{isLiveWallpaper(wallpaper) ? "Canlı" : "Resim"}</span>}
+                />
+                <div className="settings-row-extra">
+                  <span className="settings-row-desc">Son kullanılan resimler</span>
+                  <div className="wallpapers-grid">
+                    {WALLPAPERS.map((wallUrl, idx) => {
+                      const live = isLiveWallpaper(wallUrl);
+                      return (
+                        <button
+                          type="button"
+                          key={wallUrl}
+                          className={`wallpaper-thumb${live ? " wallpaper-thumb--live" : ""}${wallpaper === wallUrl ? " active" : ""}`}
+                          style={live ? undefined : { backgroundImage: `url(${wallUrl})` }}
+                          onClick={() => setWallpaper(wallUrl)}
+                          aria-label={live ? "Canlı duvar kağıdı" : `Duvar kağıdı ${idx}`}
+                          aria-pressed={wallpaper === wallUrl}
+                        >
+                          {live && (
+                            <>
+                              <LiveWallpaper variant="thumb" />
+                              <span className="wallpaper-live-label">Canlı</span>
+                            </>
+                          )}
+                        </button>
+                      );
+                    })}
                   </div>
-                </button>
-              </div>
-            </GroupCard>
-            <GroupCard title="Arka plan">
-              <div className="wallpapers-grid">
-                {WALLPAPERS.map((wallUrl, idx) => {
-                  const live = isLiveWallpaper(wallUrl);
-                  return (
-                    <button
-                      type="button"
-                      key={wallUrl}
-                      className={`wallpaper-thumb${live ? " wallpaper-thumb--live" : ""}${wallpaper === wallUrl ? " active" : ""}`}
-                      style={live ? undefined : { backgroundImage: `url(${wallUrl})` }}
-                      onClick={() => setWallpaper(wallUrl)}
-                      aria-label={
-                        live
-                          ? "Canlı duvar kağıdı"
-                          : `Duvar kağıdı ${idx}`
-                      }
-                    >
-                      {live && (
-                        <>
-                          <LiveWallpaper variant="thumb" />
-                          <span className="wallpaper-live-label">Canlı</span>
-                        </>
-                      )}
-                      {wallpaper === wallUrl && (
-                        <span className="wallpaper-active-badge">✓</span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </GroupCard>
+                </div>
+              </GroupCard>
+            )}
+
+            {nav.sub === "colors" && (
+              <>
+                <GroupCard>
+                  <SettingsRow
+                    icon={theme === "dark" ? <Moon size={20} /> : <Sun size={20} />}
+                    title="Modunuzu seçin"
+                    desc="Windows'da ve uygulamalarınızda görünen renkleri değiştirin"
+                    trailing={
+                      <select
+                        className="settings-select"
+                        value={theme}
+                        onChange={(event) => setTheme(event.target.value as "light" | "dark")}
+                        aria-label="Mod"
+                      >
+                        <option value="light">Açık</option>
+                        <option value="dark">Koyu</option>
+                      </select>
+                    }
+                  />
+                </GroupCard>
+                <GroupCard>
+                  <SettingsRow
+                    icon={<Paintbrush size={20} />}
+                    title="Vurgu rengi"
+                    trailing={<span className="settings-accent-current" style={{ background: accentColor }} />}
+                  />
+                  <div className="settings-row-extra">
+                    <span className="settings-row-desc">Son kullanılan renkler</span>
+                    <div className="accent-swatches">
+                      {recentAccents.map((color) => (
+                        <button
+                          type="button"
+                          key={`recent-${color}`}
+                          className={`accent-swatch${color === accentColor ? " active" : ""}`}
+                          style={{ background: color }}
+                          onClick={() => pickAccent(color)}
+                          aria-label={`Vurgu rengi ${color}`}
+                          aria-pressed={color === accentColor}
+                        >
+                          {color === accentColor && <Checkmark size={14} />}
+                        </button>
+                      ))}
+                    </div>
+                    <span className="settings-row-desc">Windows renkleri</span>
+                    <div className="accent-swatches accent-swatches--grid">
+                      {ACCENT_SWATCHES.map((color) => (
+                        <button
+                          type="button"
+                          key={color}
+                          className={`accent-swatch${color === accentColor ? " active" : ""}`}
+                          style={{ background: color }}
+                          onClick={() => pickAccent(color)}
+                          aria-label={`Vurgu rengi ${color}`}
+                          aria-pressed={color === accentColor}
+                        >
+                          {color === accentColor && <Checkmark size={14} />}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                </GroupCard>
+              </>
+            )}
           </div>
         )}
 

@@ -489,38 +489,71 @@
   flex: 1;
 }
 
-/* Toggle switch — Win11 style */
+/* Toggle switch — WinUI ToggleSwitch: outlined when off, accent when on,
+   "Açık/Kapalı" text on its left. */
+.settings-switch-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.settings-switch-text {
+  min-width: 40px;
+  text-align: right;
+  font-size: var(--type-body);
+}
+
 .settings-switch {
   position: relative;
   width: 40px;
   height: 20px;
   border-radius: 10px;
-  border: none;
-  background: rgba(128, 128, 128, 0.45);
-  cursor: pointer;
+  border: 1px solid var(--text-muted);
+  background: var(--subtle-fill);
+  cursor: default;
   flex-shrink: 0;
   padding: 0;
-  transition: background-color 0.15s ease;
+  transition: background-color var(--duration-fast) ease;
+}
+
+.settings-switch:hover {
+  background: var(--subtle-fill-hover);
 }
 
 .settings-switch.on {
+  border-color: var(--accent-color);
   background: var(--accent-color);
 }
 
 .settings-switch-thumb {
   position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 16px;
-  height: 16px;
+  top: 50%;
+  left: 3px;
+  width: 12px;
+  height: 12px;
   border-radius: 50%;
-  background: #fff;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
-  transition: transform 0.15s ease;
+  background: var(--text-muted);
+  transform: translateY(-50%);
+  transition:
+    transform var(--duration-normal) var(--ease-decelerate),
+    width var(--duration-fast) ease,
+    height var(--duration-fast) ease;
+}
+
+.settings-switch:hover .settings-switch-thumb {
+  width: 14px;
+  height: 14px;
+  left: 2px;
 }
 
 .settings-switch.on .settings-switch-thumb {
-  transform: translateX(20px);
+  background: #fff;
+  transform: translate(20px, -50%);
+}
+
+[data-theme="dark"] .settings-switch.on .settings-switch-thumb {
+  background: #000;
 }
 
 /* Theme cards */
@@ -687,4 +720,259 @@
   .sidebar-nav-label {
     font-size: 13px;
   }
+}
+
+/* Back button above the account card (the Settings caption's back arrow) */
+.settings-back {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 32px;
+  margin: -8px 0 8px 2px;
+  border: 0;
+  border-radius: var(--control-corner-radius);
+  background: transparent;
+  color: var(--text-color);
+}
+
+.settings-back:hover:not(:disabled) {
+  background: var(--subtle-fill-hover);
+}
+
+.settings-back:disabled {
+  opacity: 0.36;
+}
+
+/* Breadcrumb title: "Kişiselleştirme › Renkler" */
+.settings-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-breadcrumb button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+}
+
+.settings-breadcrumb button:hover {
+  color: var(--text-color);
+}
+
+.settings-breadcrumb svg {
+  opacity: 0.7;
+}
+
+/* Personalisation hero: live preview + theme picker */
+.personalize-hero {
+  display: flex;
+  align-items: stretch;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+
+.wallpaper-swatch {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  background-size: cover;
+  background-position: center;
+  border-radius: 6px;
+}
+
+.personalize-preview {
+  width: 300px;
+  aspect-ratio: 16 / 10;
+  border-radius: 8px;
+  border: 6px solid #1b1b1b;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.personalize-preview-window {
+  position: absolute;
+  left: 24%;
+  top: 20%;
+  width: 52%;
+  height: 50%;
+  border-radius: 4px;
+  background: #f3f3f3;
+  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.3);
+  z-index: 2;
+}
+
+.personalize-preview-window.dark {
+  background: #202020;
+}
+
+.ppw-bar {
+  position: absolute;
+  left: 10%;
+  top: 22%;
+  width: 50%;
+  height: 8%;
+  border-radius: 2px;
+  background: var(--text-muted);
+  opacity: 0.6;
+}
+
+.ppw-accent {
+  position: absolute;
+  left: 10%;
+  bottom: 18%;
+  width: 30%;
+  height: 16%;
+  border-radius: 3px;
+  background: var(--accent-color);
+}
+
+.personalize-preview-taskbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 10%;
+  background: rgba(243, 243, 243, 0.85);
+  z-index: 2;
+}
+
+.personalize-preview-taskbar.dark {
+  background: rgba(32, 32, 32, 0.85);
+}
+
+.personalize-themes {
+  flex: 1;
+  min-width: 260px;
+}
+
+.personalize-themes-title {
+  display: block;
+  margin-bottom: 8px;
+  font-size: var(--type-body);
+}
+
+.personalize-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.personalize-theme {
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: transparent;
+  overflow: hidden;
+}
+
+.personalize-theme:hover {
+  border-color: var(--subtle-fill-pressed);
+}
+
+.personalize-theme.active {
+  border-color: var(--accent-color);
+}
+
+.personalize-theme .wallpaper-swatch {
+  aspect-ratio: 16 / 10;
+  border-radius: 6px;
+}
+
+.personalize-theme-chip {
+  position: absolute;
+  left: 18%;
+  top: 22%;
+  width: 46%;
+  height: 46%;
+  border-radius: 3px;
+  background: #f3f3f3;
+  z-index: 2;
+}
+
+.personalize-theme-chip.dark {
+  background: #202020;
+}
+
+.personalize-theme-chip span {
+  position: absolute;
+  left: 14%;
+  bottom: 18%;
+  width: 42%;
+  height: 20%;
+  border-radius: 2px;
+}
+
+/* Rows with content underneath (wallpaper grid, swatches) */
+.settings-row-extra {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 16px 16px 52px;
+}
+
+.settings-row-extra .wallpapers-grid {
+  padding: 0;
+}
+
+.settings-row-value {
+  color: var(--text-muted);
+  font-size: var(--type-body);
+}
+
+.settings-select {
+  height: 32px;
+  min-width: 140px;
+  padding: 0 10px;
+  border-radius: var(--control-corner-radius);
+  border: 1px solid var(--border-color);
+  background: var(--subtle-fill);
+  color: var(--text-color);
+  font: inherit;
+}
+
+.settings-select option {
+  background: var(--bg-color-solid);
+}
+
+.settings-accent-current {
+  width: 32px;
+  height: 32px;
+  border-radius: var(--control-corner-radius);
+  border: 1px solid var(--border-color);
+}
+
+.accent-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.accent-swatches--grid {
+  display: grid;
+  grid-template-columns: repeat(8, 40px);
+}
+
+.accent-swatch {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: var(--control-corner-radius);
+  color: #fff;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.1);
+}
+
+.accent-swatch:hover {
+  outline: 2px solid var(--text-color);
+  outline-offset: 1px;
+}
+
+.accent-swatch.active {
+  border-color: var(--bg-color-solid);
+  outline: 2px solid var(--text-color);
 }

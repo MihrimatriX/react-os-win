@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ExternalLink, FolderOpen, Globe } from "lucide-react";
+import { ExternalLink, FolderOpen, Globe } from "../Common/FluentIcons";
 import { useWindow } from "../../context/WindowContext";
 import { useFS } from "../../context/FSContext";
 import { readBrowserBookmarks } from "../../browserBookmarks";

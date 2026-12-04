@@ -3,6 +3,7 @@
  * Segoe Fluent Icons), exposed with lucide-react-compatible names and props
  * (`size`, `className`, `style`, `strokeWidth` ignored) so shell components
  * can switch with an import-path change only.
+ * Every app now imports from here; lucide-react is no longer used.
  */
 import type React from "react";
 import {
@@ -80,6 +81,52 @@ import {
   CalendarClockRegular,
   SelectAllOnRegular,
   ArrowSwapRegular,
+  ArrowDownloadRegular,
+  ArrowRedoRegular,
+  BranchRegular,
+  BugRegular,
+  CameraRegular,
+  CircleRegular,
+  DatabaseRegular,
+  DeveloperBoardRegular,
+  DocumentJavascriptRegular,
+  DocumentMultipleRegular,
+  DocumentTextRegular,
+  DropRegular,
+  EraserRegular,
+  ErrorCircleRegular,
+  EyeRegular,
+  FolderOpenRegular,
+  GlobeRegular,
+  HardDriveRegular,
+  HistoryRegular,
+  ImageMultipleRegular,
+  ImageRegular,
+  MoreVerticalRegular,
+  NavigationRegular,
+  NetworkCheckRegular,
+  OptionsRegular,
+  PaintBrushRegular,
+  PaintBucketRegular,
+  PauseRegular,
+  PeopleRegular,
+  PersonRegular,
+  PhoneLaptopRegular,
+  PuzzlePieceRegular,
+  RecordRegular,
+  SendRegular,
+  ServerRegular,
+  SparkleRegular,
+  SquareRegular,
+  StarRegular,
+  SubtractRegular,
+  TextCollapseRegular,
+  UsbStickRegular,
+  WeatherPartlyCloudyDayRegular,
+  WeatherSquallsRegular,
+  XboxControllerRegular,
+  PlayFilled,
+  StarFilled,
   type FluentIcon,
 } from "@fluentui/react-icons";
 
@@ -90,14 +137,17 @@ export interface ShellIconProps {
   color?: string;
   /** Accepted for lucide compatibility; Fluent glyphs have fixed weight. */
   strokeWidth?: number;
+  /** lucide-style fill: any value but "none" switches to the Filled glyph. */
+  fill?: string;
   "aria-hidden"?: boolean | "true" | "false";
 }
 
-const wrap = (Icon: FluentIcon) => {
-  const ShellIcon = ({ size = 16, className, style, color, ...rest }: ShellIconProps) => {
+const wrap = (Icon: FluentIcon, FilledIcon?: FluentIcon) => {
+  const ShellIcon = ({ size = 16, className, style, color, fill, ...rest }: ShellIconProps) => {
     delete (rest as { strokeWidth?: number }).strokeWidth;
+    const Glyph = FilledIcon && fill && fill !== "none" ? FilledIcon : Icon;
     return (
-      <Icon
+      <Glyph
         fontSize={size}
         className={className}
         style={{ flexShrink: 0, ...(color ? { color } : null), ...style }}
@@ -143,7 +193,7 @@ export const PanelsTopLeft = wrap(TaskListLtrRegular);
 export const Pencil = wrap(EditRegular);
 export const Pin = wrap(PinRegular);
 export const Plane = wrap(AirplaneRegular);
-export const Play = wrap(PlayRegular);
+export const Play = wrap(PlayRegular, PlayFilled);
 export const Power = wrap(PowerRegular);
 export const RefreshCw = wrap(ArrowSyncRegular);
 export const RotateCw = wrap(ArrowClockwiseRegular);
@@ -192,3 +242,56 @@ export const Replace = wrap(ArrowSwapRegular);
 export const Refresh = wrap(ArrowClockwiseRegular);
 export const Dismiss = wrap(DismissRegular);
 export const Checkmark = wrap(CheckmarkRegular);
+
+// lucide-compatible names for in-app icons.
+export const AlertCircle = wrap(ErrorCircleRegular);
+export const Bug = wrap(BugRegular);
+export const Camera = wrap(CameraRegular);
+export const Circle = wrap(CircleRegular);
+export const CloudSun = wrap(WeatherPartlyCloudyDayRegular);
+export const Cpu = wrap(DeveloperBoardRegular);
+export const Database = wrap(DatabaseRegular);
+export const Disc = wrap(RecordRegular);
+export const Download = wrap(ArrowDownloadRegular);
+export const Droplets = wrap(DropRegular);
+export const Eraser = wrap(EraserRegular);
+export const ExternalLink = wrap(OpenRegular);
+export const Eye = wrap(EyeRegular);
+export const FileCode = wrap(DocumentJavascriptRegular);
+export const FileText = wrap(DocumentTextRegular);
+export const Files = wrap(DocumentMultipleRegular);
+export const Folder = wrap(FolderRegular);
+export const FolderOpen = wrap(FolderOpenRegular);
+export const Gamepad2 = wrap(XboxControllerRegular);
+export const GitBranch = wrap(BranchRegular);
+export const Globe = wrap(GlobeRegular);
+export const Grid = wrap(GridRegular);
+export const HardDrive = wrap(HardDriveRegular);
+export const History = wrap(HistoryRegular);
+export const Image = wrap(ImageRegular);
+export const List = wrap(ListRegular);
+export const ListCollapse = wrap(TextCollapseRegular);
+export const Lock = wrap(LockClosedRegular);
+export const Minus = wrap(SubtractRegular);
+export const MoreVertical = wrap(MoreVerticalRegular);
+export const Navigation = wrap(NavigationRegular);
+export const Network = wrap(NetworkCheckRegular);
+export const PaintBucket = wrap(PaintBucketRegular);
+export const Paintbrush = wrap(PaintBrushRegular);
+export const Pause = wrap(PauseRegular);
+export const Plus = wrap(AddRegular);
+export const Puzzle = wrap(PuzzlePieceRegular);
+export const Redo2 = wrap(ArrowRedoRegular);
+export const Send = wrap(SendRegular);
+export const Server = wrap(ServerRegular);
+export const Settings2 = wrap(OptionsRegular);
+export const Smartphone = wrap(PhoneLaptopRegular);
+export const Sparkles = wrap(SparkleRegular);
+export const Square = wrap(SquareRegular);
+export const Star = wrap(StarRegular, StarFilled);
+export const Undo2 = wrap(ArrowUndoRegular);
+export const Usb = wrap(UsbStickRegular);
+export const User = wrap(PersonRegular);
+export const Users = wrap(PeopleRegular);
+export const Wallpaper = wrap(ImageMultipleRegular);
+export const Wind = wrap(WeatherSquallsRegular);

@@ -1,7 +1,7 @@
 import React, { useRef, useState, useEffect } from "react";
 import { useFS } from "../../context/FSContext";
 import { useWindow } from "../../context/WindowContext";
-import { Image, RefreshCw } from "lucide-react";
+import { Image, RefreshCw } from "../Common/FluentIcons";
 import { userPath } from "../../osUser";
 import "./camera.css";
 

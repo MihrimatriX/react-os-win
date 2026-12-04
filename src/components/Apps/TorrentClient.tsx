@@ -10,7 +10,7 @@ import {
   Activity,
   Globe,
   Database,
-} from "lucide-react";
+} from "../Common/FluentIcons";
 import "./torrent.css";
 import { OS_USER } from "../../osUser";
 

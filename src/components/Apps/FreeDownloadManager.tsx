@@ -8,7 +8,7 @@ import {
   FolderOpen,
   Download,
   ArrowDown,
-} from "lucide-react";
+} from "../Common/FluentIcons";
 import "./fdm.css";
 
 interface DownloadItem {

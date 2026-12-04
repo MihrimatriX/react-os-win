@@ -8,6 +8,7 @@ import React, {
 } from "react";
 import { DEFAULT_INSTALLED_APP_IDS } from "../appCatalog";
 import { resolveInitialWallpaper } from "../wallpapers";
+import { DEFAULT_ACCENT, applyAccent, isHexColor } from "../accent";
 
 export type BootStage = "bios" | "loading" | "login" | "desktop";
 export type Theme = "light" | "dark";
@@ -18,6 +19,9 @@ export interface SystemContextType {
   theme: Theme;
   setTheme: (theme: Theme) => void;
   toggleTheme: () => void;
+  /** Windows accent colour (hex); shades are derived per theme. */
+  accentColor: string;
+  setAccentColor: (hex: string) => void;
   wallpaper: string;
   /** Returns false when the choice could not be persisted (storage full). */
   setWallpaper: (url: string) => boolean;
@@ -86,6 +90,18 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({
     const saved = localStorage.getItem("win11_theme");
     return saved === "light" || saved === "dark" ? saved : "dark";
   });
+
+  const [accentColor, setAccentColorState] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem("win11_accent");
+      return isHexColor(saved) ? saved.toLowerCase() : DEFAULT_ACCENT;
+    } catch {
+      return DEFAULT_ACCENT;
+    }
+  });
+  const setAccentColor = useCallback((hex: string) => {
+    if (isHexColor(hex)) setAccentColorState(hex.toLowerCase());
+  }, []);
 
   const [wallpaper, setWallpaperState] = useState<string>(() => {
     return resolveInitialWallpaper(localStorage.getItem("win11_wallpaper"));
@@ -166,6 +182,15 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({
     document.documentElement.setAttribute("data-theme", theme);
     localStorage.setItem("win11_theme", theme);
   }, [theme]);
+
+  useEffect(() => {
+    applyAccent(document.documentElement, accentColor, theme);
+    try {
+      localStorage.setItem("win11_accent", accentColor);
+    } catch {
+      /* storage unavailable */
+    }
+  }, [accentColor, theme]);
 
   // Save other settings to localStorage
   const setWallpaper = (url: string) => {
@@ -373,6 +398,8 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({
         setTheme: setThemeState,
         toggleTheme: () =>
           setThemeState((t) => (t === "light" ? "dark" : "light")),
+        accentColor,
+        setAccentColor,
         wallpaper,
         setWallpaper,
         wifi,

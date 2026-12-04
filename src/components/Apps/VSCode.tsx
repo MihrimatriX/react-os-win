@@ -14,7 +14,7 @@ import {
   Puzzle,
   FileCode,
   AlertCircle,
-} from "lucide-react";
+} from "../Common/FluentIcons";
 import "./vscode.css";
 import { userPath } from "../../osUser";
 

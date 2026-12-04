@@ -14,7 +14,7 @@ import {
   Globe,
   User,
   AlertCircle,
-} from "lucide-react";
+} from "../Common/FluentIcons";
 import {
   CaptionCloseGlyph,
   CaptionMaximizeGlyph,
