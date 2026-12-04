@@ -65,3 +65,64 @@
 .context-menu-item-with-submenu {
   position: relative;
 }
+
+.context-menu-item > span:not(.context-menu-shortcut) {
+  flex: 1;
+  min-width: 0;
+}
+
+.context-menu-chevron {
+  margin-left: auto;
+  opacity: 0.8;
+}
+
+.context-menu-shortcut {
+  margin-left: auto;
+  padding-left: 16px;
+  font-size: var(--type-caption);
+  color: var(--text-muted);
+}
+
+.context-menu-item.submenu-open {
+  background-color: var(--subtle-fill-hover);
+}
+
+/* Cascading submenu, opens beside its parent row */
+.context-menu.context-submenu {
+  position: absolute;
+  top: -5px;
+  left: calc(100% + 2px);
+  animation-name: fadeIn;
+  animation-duration: var(--duration-fast);
+}
+
+.context-menu.context-submenu.flip {
+  left: auto;
+  right: calc(100% + 2px);
+}
+
+/* Win11 file menu: Cut / Copy / Rename / Share / Delete as an icon strip */
+.context-menu-strip {
+  display: flex;
+  gap: 4px;
+  padding: 2px 4px;
+}
+
+.context-menu-strip-btn {
+  width: 40px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border: none;
+  border-radius: var(--control-corner-radius);
+  background: transparent;
+  color: var(--text-color);
+}
+
+.context-menu-strip-btn:hover {
+  background: var(--subtle-fill-hover);
+}
+
+.context-menu-strip-btn:active {
+  background: var(--subtle-fill-pressed);
+}

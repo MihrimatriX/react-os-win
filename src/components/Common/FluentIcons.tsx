@@ -7,6 +7,10 @@
 import type React from "react";
 import {
   AccessibilityRegular,
+  AddRegular,
+  CopyRegular,
+  OpenRegular,
+  WindowConsoleRegular,
   AirplaneRegular,
   AlertRegular,
   ArrowClockwiseRegular,
@@ -83,6 +87,10 @@ const wrap = (Icon: FluentIcon) => {
 };
 
 // Names mirror lucide-react so callers only change the import path.
+export const Add = wrap(AddRegular);
+export const Copy = wrap(CopyRegular);
+export const Open = wrap(OpenRegular);
+export const Terminal = wrap(WindowConsoleRegular);
 export const Accessibility = wrap(AccessibilityRegular);
 export const Activity = wrap(PulseRegular);
 export const AlertTriangle = wrap(WarningRegular);

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useFS } from "../../context/FSContext";
 import { useWindow } from "../../context/WindowContext";
 import {
@@ -7,11 +7,15 @@ import {
   FilePlus,
   Settings,
   Check,
-  Play,
   Trash2,
   Edit3,
-  Sun,
-  Moon,
+  ChevronRight,
+  LayoutDashboard,
+  Monitor,
+  Terminal,
+  Copy,
+  Open,
+  Add,
 } from "../Common/FluentIcons";
 import { useSystem } from "../../context/SystemContext";
 import { userPath } from "../../osUser";
@@ -43,9 +47,12 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     getNodeByPath,
   } = useFS();
   const { openApp } = useWindow();
-  const { theme, toggleTheme, desktopAutoAlign, desktopAlignToGrid, setDesktopAutoAlign, setDesktopAlignToGrid } =
+  const { desktopAutoAlign, desktopAlignToGrid, setDesktopAutoAlign, setDesktopAlignToGrid } =
     useSystem();
   const menuRef = useRef<HTMLDivElement>(null);
+  const [submenu, setSubmenu] = useState<"view" | "new" | null>(null);
+  // Flip submenus to the left near the right screen edge (Win11 behaviour).
+  const submenuLeft = x + 248 * 2 + 16 > window.innerWidth;
 
   // Close context menu if clicked outside
   useEffect(() => {
@@ -84,6 +91,24 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   const handleNewFile = () => {
     const name = `yeni_belge.txt`;
     createUniqueFile(DESKTOP_PATH, name, "");
+    onClose();
+  };
+
+  const handleDisplaySettings = () => {
+    openApp("settings", { tab: "system" });
+    onClose();
+  };
+
+  const handleOpenTerminal = () => {
+    openApp("cmd");
+    onClose();
+  };
+
+  const handleCopyPath = () => {
+    if (targetNodeName) {
+      const path = [...DESKTOP_PATH, targetNodeName].join("\\");
+      void navigator.clipboard?.writeText(`"${path}"`).catch(() => undefined);
+    }
     onClose();
   };
 
@@ -132,12 +157,20 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     onClose();
   };
 
+  const submenuProps = (id: "view" | "new") => ({
+    className: `context-menu-item context-menu-item-with-submenu ${submenu === id ? "submenu-open" : ""}`,
+    onMouseEnter: () => setSubmenu(id),
+    onClick: () => setSubmenu(id),
+    "aria-haspopup": "menu" as const,
+    "aria-expanded": submenu === id,
+  });
+
   return (
     <div
       ref={menuRef}
       className="context-menu glass"
       style={{
-        top: `${Math.max(8, Math.min(y, window.innerHeight - (type === "desktop" ? 330 : 170)))}px`,
+        top: `${Math.max(8, Math.min(y, window.innerHeight - (type === "desktop" ? 300 : 230)))}px`,
         left: `${Math.max(8, Math.min(x, window.innerWidth - 250))}px`,
       }}
       onClick={(e) => e.stopPropagation()}
@@ -165,102 +198,133 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     >
       {type === "desktop" ? (
         <>
-          <div className="context-menu-item" onClick={handleRefresh}>
-            <RefreshCw size={14} className="context-menu-icon" />
+          <div {...submenuProps("view")}>
+            <LayoutDashboard size={16} className="context-menu-icon" />
+            <span>Görünüm</span>
+            <ChevronRight size={12} className="context-menu-chevron" />
+            {submenu === "view" && (
+              <div
+                className={`context-menu glass context-submenu ${submenuLeft ? "flip" : ""}`}
+                role="menu"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div
+                  className={`context-menu-item ${desktopAutoAlign ? "is-checked" : ""}`}
+                  onClick={() => {
+                    setDesktopAutoAlign(!desktopAutoAlign);
+                    onClose();
+                  }}
+                >
+                  <Check size={16} className="context-menu-icon context-menu-check" />
+                  <span>Simgeleri otomatik düzenle</span>
+                </div>
+                <div
+                  className={`context-menu-item ${desktopAlignToGrid ? "is-checked" : ""}`}
+                  onClick={() => {
+                    setDesktopAlignToGrid(!desktopAlignToGrid);
+                    onClose();
+                  }}
+                >
+                  <Check size={16} className="context-menu-icon context-menu-check" />
+                  <span>Simgeleri kılavuza hizala</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          <div
+            className="context-menu-item"
+            onClick={handleRefresh}
+            onMouseEnter={() => setSubmenu(null)}
+          >
+            <RefreshCw size={16} className="context-menu-icon" />
             <span>Yenile</span>
           </div>
 
           <div className="context-menu-separator" />
 
-          <div
-            className={`context-menu-item ${desktopAutoAlign ? "is-checked" : ""}`}
-            onClick={() => {
-              setDesktopAutoAlign(!desktopAutoAlign);
-              onClose();
-            }}
-          >
-            <Check size={14} className="context-menu-icon context-menu-check" />
-            <span>Simgeleri otomatik hizala</span>
-          </div>
-
-          <div
-            className={`context-menu-item ${desktopAlignToGrid ? "is-checked" : ""}`}
-            onClick={() => {
-              setDesktopAlignToGrid(!desktopAlignToGrid);
-              onClose();
-            }}
-          >
-            <Check size={14} className="context-menu-icon context-menu-check" />
-            <span>Simgeleri kılavuza hizala</span>
-          </div>
-
-          <div className="context-menu-separator" />
-
-          <div className="context-menu-item" onClick={handleNewFolder}>
-            <FolderPlus size={14} className="context-menu-icon" />
-            <span>Yeni Klasör</span>
-          </div>
-
-          <div className="context-menu-item" onClick={handleNewFile}>
-            <FilePlus size={14} className="context-menu-icon" />
-            <span>Yeni Metin Belgesi</span>
+          <div {...submenuProps("new")}>
+            <Add size={16} className="context-menu-icon" />
+            <span>Yeni</span>
+            <ChevronRight size={12} className="context-menu-chevron" />
+            {submenu === "new" && (
+              <div
+                className={`context-menu glass context-submenu ${submenuLeft ? "flip" : ""}`}
+                role="menu"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="context-menu-item" onClick={handleNewFolder}>
+                  <FolderPlus size={16} className="context-menu-icon" />
+                  <span>Klasör</span>
+                </div>
+                <div className="context-menu-separator" />
+                <div className="context-menu-item" onClick={handleNewFile}>
+                  <FilePlus size={16} className="context-menu-icon" />
+                  <span>Metin Belgesi</span>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="context-menu-separator" />
-
-          <div className="context-menu-item" onClick={handlePersonalize}>
-            <Settings size={14} className="context-menu-icon" />
-            <span>Kişiselleştir (Tema & Duvar Kağıdı)</span>
-          </div>
 
           <div
             className="context-menu-item"
-            onClick={() => {
-              toggleTheme();
-              onClose();
-            }}
+            onClick={handleDisplaySettings}
+            onMouseEnter={() => setSubmenu(null)}
           >
-            {theme === "dark" ? (
-              <Sun size={14} className="context-menu-icon" />
-            ) : (
-              <Moon size={14} className="context-menu-icon" />
-            )}
-            <span>
-              {theme === "dark" ? "Açık Temaya Geç" : "Karanlık Temaya Geç"}
-            </span>
+            <Monitor size={16} className="context-menu-icon" />
+            <span>Görüntü ayarları</span>
+          </div>
+
+          <div className="context-menu-item" onClick={handlePersonalize}>
+            <Settings size={16} className="context-menu-icon" />
+            <span>Kişiselleştir</span>
+          </div>
+
+          <div className="context-menu-separator" />
+
+          <div className="context-menu-item" onClick={handleOpenTerminal}>
+            <Terminal size={16} className="context-menu-icon" />
+            <span>Terminalde aç</span>
           </div>
         </>
       ) : (
         <>
+          {/* Win11: common commands as an icon strip at the top */}
+          <div className="context-menu-strip" role="group" aria-label="Komutlar">
+            <button
+              type="button"
+              className="context-menu-strip-btn"
+              onClick={handleRenameIcon}
+              title="Yeniden adlandır"
+              aria-label="Yeniden adlandır"
+            >
+              <Edit3 size={16} />
+            </button>
+            <button
+              type="button"
+              className="context-menu-strip-btn"
+              onClick={handleDeleteIcon}
+              title="Sil"
+              aria-label="Sil"
+            >
+              <Trash2 size={16} />
+            </button>
+          </div>
+
+          <div className="context-menu-separator" />
+
           <div className="context-menu-item" onClick={handleOpenIcon}>
-            <Play
-              size={14}
-              className="context-menu-icon"
-              style={{ color: "#4cd964" }}
-            />
-            <span style={{ fontWeight: "600" }}>Aç</span>
+            <Open size={16} className="context-menu-icon" />
+            <span>Aç</span>
+            <span className="context-menu-shortcut">Enter</span>
           </div>
 
-          <div className="context-menu-separator" />
-
-          <div className="context-menu-item" onClick={handleRenameIcon}>
-            <Edit3 size={14} className="context-menu-icon" />
-            <span>Yeniden Adlandır</span>
-          </div>
-
-          <div className="context-menu-separator" />
-
-          <div
-            className="context-menu-item"
-            style={{ color: "#ff3b30" }}
-            onClick={handleDeleteIcon}
-          >
-            <Trash2
-              size={14}
-              className="context-menu-icon"
-              style={{ color: "#ff3b30" }}
-            />
-            <span>Sil</span>
+          <div className="context-menu-item" onClick={handleCopyPath}>
+            <Copy size={16} className="context-menu-icon" />
+            <span>Yol olarak kopyala</span>
+            <span className="context-menu-shortcut">Ctrl+Shift+C</span>
           </div>
         </>
       )}

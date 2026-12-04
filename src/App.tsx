@@ -19,6 +19,8 @@ import CalendarPanel from "./components/Taskbar/CalendarPanel";
 import WidgetsPanel from "./components/Taskbar/WidgetsPanel";
 import TaskView from "./components/Taskbar/TaskView";
 import { useMicaSource } from "./hooks/useMicaSource";
+import ToastHost from "./components/Notifications/ToastHost";
+import SnapAssist from "./components/Window/SnapAssist";
 
 const OSContent: React.FC = () => {
   const {
@@ -256,6 +258,8 @@ const OSContent: React.FC = () => {
           <StartMenu />
           <QuickSettings />
           <CalendarPanel />
+          <ToastHost />
+          <SnapAssist />
           <WidgetsPanel />
           <TaskView />
           <Taskbar />

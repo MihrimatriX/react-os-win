@@ -1,6 +1,8 @@
 ﻿import { describe, expect, it } from "vitest";
 import {
+  SNAP_LAYOUT_GROUPS,
   createEmptyWindowState,
+  snapBounds,
   windowReducer,
 } from "../context/WindowContext";
 
@@ -51,6 +53,36 @@ describe("windowReducer", () => {
     expect(win.width).toBe(Math.round(AREA.width / 2));
     expect(win.height).toBe(AREA.height);
     expect(win.isMaximized).toBe(false);
+  });
+
+  it("snaps a window to the bottom-right quarter", () => {
+    const opened = windowReducer(createEmptyWindowState(), {
+      type: "open",
+      appId: "settings",
+      id: "settings:1",
+      area: AREA,
+    });
+    const snapped = windowReducer(opened, {
+      type: "snap",
+      id: "settings:1",
+      layout: "bottom-right",
+      area: AREA,
+    });
+    const win = snapped.windows[0];
+    expect(win.snapLayout).toBe("bottom-right");
+    expect(win.x).toBe(AREA.width / 2);
+    expect(win.y).toBe(AREA.height / 2);
+    expect(win.x + win.width).toBe(AREA.width);
+    expect(win.y + win.height).toBe(AREA.height);
+  });
+
+  it("every Snap Layouts group tiles the work area exactly", () => {
+    for (const group of SNAP_LAYOUT_GROUPS) {
+      const covered = group
+        .map((zone) => snapBounds(zone, AREA))
+        .reduce((sum, b) => sum + b.width * b.height, 0);
+      expect(covered).toBe(AREA.width * AREA.height);
+    }
   });
 
   it("keys Notepad windows by exact path, including Turkish letters", () => {
