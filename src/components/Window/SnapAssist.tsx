@@ -6,6 +6,7 @@ import {
 } from "../../context/WindowContext";
 import { SNAP_ASSIST_EVENT, type SnapAssistRequest } from "../../snapAssist";
 import { AppWindowIcon } from "../Common/Win11Icons";
+import WindowThumbnail from "./WindowThumbnail";
 
 /**
  * Win11 Snap Assist: after a window is snapped from the layouts flyout, the
@@ -71,7 +72,7 @@ export const SnapAssist: React.FC = () => {
               <span>{w.title}</span>
             </span>
             <span className="snap-assist-card-thumb">
-              <AppWindowIcon appId={w.appId} size={48} />
+              <WindowThumbnail win={w} maxWidth={200} maxHeight={120} />
             </span>
           </button>
         ))}

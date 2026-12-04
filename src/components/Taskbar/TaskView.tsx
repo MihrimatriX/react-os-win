@@ -1,103 +1,248 @@
-import React, { useEffect, useRef } from "react";
-import { X, PanelsTopLeft } from "../Common/FluentIcons";
+import React, { useEffect, useRef, useState } from "react";
+import { Add } from "../Common/FluentIcons";
 import { useSystem } from "../../context/SystemContext";
-import { useWindow } from "../../context/WindowContext";
-import { AppWindowIcon } from "../Common/Win11Icons";
+import { useWindow, type AppWindow } from "../../context/WindowContext";
+import { AppWindowIcon, CaptionCloseGlyph } from "../Common/Win11Icons";
+import WindowThumbnail from "../Window/WindowThumbnail";
+import { isLiveWallpaper } from "../../wallpapers";
 import "./taskview.css";
 
+const DRAG_TYPE = "application/x-win11-window";
+
+/** Thumbnail box shrinks as the number of windows grows, like Windows. */
+const thumbBox = (count: number) => {
+  if (count <= 2) return { w: 440, h: 300 };
+  if (count <= 4) return { w: 340, h: 230 };
+  if (count <= 8) return { w: 280, h: 180 };
+  return { w: 220, h: 140 };
+};
+
+/**
+ * Windows 11 Task View: full-screen overview of the current desktop's windows
+ * with the virtual desktop strip along the bottom. Hovering a desktop previews
+ * its windows; dragging a window onto a desktop moves it there.
+ */
 export const TaskView: React.FC = () => {
-  const { isTaskViewOpen, setTaskViewOpen } = useSystem();
-  const { windows, activeWindowId, focusWindow, closeWindow } = useWindow();
-  const panelRef = useRef<HTMLDivElement>(null);
+  const { isTaskViewOpen, setTaskViewOpen, wallpaper } = useSystem();
+  const {
+    allWindows,
+    activeWindowId,
+    focusWindow,
+    closeWindow,
+    desktops,
+    currentDesktopId,
+    addDesktop,
+    removeDesktop,
+    switchDesktop,
+    renameDesktop,
+    moveWindowToDesktop,
+  } = useWindow();
+  const rootRef = useRef<HTMLDivElement>(null);
+  const [previewDesktopId, setPreviewDesktopId] = useState<string | null>(null);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [dropTargetId, setDropTargetId] = useState<string | null>(null);
+  // While a window is dragged, hovering desktops must not swap the window
+  // list: removing the drag source from the DOM cancels the drag.
+  const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
     if (!isTaskViewOpen) return;
-    panelRef.current?.focus();
+    rootRef.current?.focus();
   }, [isTaskViewOpen]);
 
   if (!isTaskViewOpen) return null;
 
-  const orderedWindows = [...windows].sort((a, b) => b.zIndex - a.zIndex);
+  const close = () => {
+    setPreviewDesktopId(null);
+    setRenamingId(null);
+    setTaskViewOpen(false);
+  };
+
+  const shownDesktopId = previewDesktopId ?? currentDesktopId;
+  const shownWindows = allWindows
+    .filter((win) => win.desktopId === shownDesktopId)
+    .sort((a, b) => b.zIndex - a.zIndex);
+  const box = thumbBox(shownWindows.length);
+  const wallpaperStyle: React.CSSProperties = isLiveWallpaper(wallpaper)
+    ? {}
+    : { backgroundImage: `url("${wallpaper}")` };
+
+  const openWindow = (win: AppWindow) => {
+    focusWindow(win.id);
+    close();
+  };
 
   return (
     <div
-      className="task-view-backdrop"
-      onPointerDown={() => setTaskViewOpen(false)}
+      ref={rootRef}
+      className="task-view"
+      role="dialog"
+      aria-label="Görev görünümü"
+      tabIndex={-1}
+      onPointerDown={(event) => {
+        if (event.target === event.currentTarget) close();
+      }}
     >
       <div
-        ref={panelRef}
-        className="task-view-panel"
-        role="dialog"
-        aria-label="Görev görünümü"
-        tabIndex={-1}
-        onPointerDown={(event) => event.stopPropagation()}
+        className="task-view-windows"
+        role="list"
+        onPointerDown={(event) => {
+          if (event.target === event.currentTarget) close();
+        }}
       >
-        <header className="task-view-header">
-          <div>
-            <span className="task-view-eyebrow">Görev görünümü</span>
-            <h2>Açık pencereler</h2>
-          </div>
-          <button
-            type="button"
-            className="task-view-close"
-            onClick={() => setTaskViewOpen(false)}
-            aria-label="Görev görünümünü kapat"
-          >
-            <X size={18} />
-          </button>
-        </header>
-
-        {orderedWindows.length === 0 ? (
+        {shownWindows.length === 0 ? (
           <div className="task-view-empty">
-            <PanelsTopLeft size={42} />
-            <strong>Açık pencere yok</strong>
-            <span>Bir uygulama açtığınızda burada görünecek.</span>
+            {previewDesktopId ? "Bu masaüstünde açık pencere yok" : "Açık pencere yok"}
           </div>
         ) : (
-          <div className="task-view-grid" role="list">
-            {orderedWindows.map((win) => (
-              <article
-                key={win.id}
-                className={`task-view-card ${
-                  win.id === activeWindowId ? "active" : ""
-                } ${win.isMinimized ? "minimized" : ""}`}
-                role="listitem"
-              >
+          shownWindows.map((win) => (
+            <div
+              key={`${shownDesktopId}:${win.id}`}
+              role="listitem"
+              className={`task-view-item ${
+                win.id === activeWindowId && !previewDesktopId ? "active" : ""
+              }`}
+              draggable
+              onDragStart={(event) => {
+                event.dataTransfer.setData(DRAG_TYPE, win.id);
+                event.dataTransfer.effectAllowed = "move";
+                setDragging(true);
+              }}
+              onDragEnd={() => {
+                setDragging(false);
+                setDropTargetId(null);
+              }}
+              onClick={() => openWindow(win)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault();
+                  openWindow(win);
+                }
+              }}
+              tabIndex={0}
+              aria-label={`${win.title} penceresine geç`}
+            >
+              <div className="task-view-item-header">
+                <AppWindowIcon appId={win.appId} size={16} />
+                <span>{win.title}</span>
                 <button
                   type="button"
-                  className="task-view-card-main"
-                  onClick={() => {
-                    focusWindow(win.id);
-                    setTaskViewOpen(false);
-                  }}
-                  aria-label={`${win.title} penceresine geç`}
-                >
-                  <span className="task-view-preview">
-                    <AppWindowIcon appId={win.appId} size={46} />
-                    <span>{win.isMinimized ? "Küçültüldü" : "Açık"}</span>
-                  </span>
-                  <span className="task-view-card-title">
-                    <AppWindowIcon appId={win.appId} size={18} />
-                    <span>{win.title}</span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  className="task-view-card-close"
-                  onClick={() => closeWindow(win.id)}
+                  className="task-view-item-close"
                   aria-label={`${win.title} penceresini kapat`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    closeWindow(win.id);
+                  }}
                 >
-                  <X size={15} />
+                  <CaptionCloseGlyph />
                 </button>
-              </article>
-            ))}
-          </div>
+              </div>
+              <WindowThumbnail win={win} maxWidth={box.w} maxHeight={box.h} />
+            </div>
+          ))
         )}
+      </div>
 
-        <footer className="task-view-footer">
-          <span>Alt + Tab ile pencereler arasında geçiş yapabilirsiniz.</span>
-          <span>{windows.length} açık pencere</span>
-        </footer>
+      <div
+        className="task-view-desktops"
+        role="list"
+        aria-label="Masaüstleri"
+        onPointerLeave={() => {
+          if (!dragging) setPreviewDesktopId(null);
+        }}
+      >
+        {desktops.map((desk) => (
+          <div
+            key={desk.id}
+            role="listitem"
+            className={`task-view-desk ${desk.id === currentDesktopId ? "current" : ""} ${
+              dropTargetId === desk.id ? "drop-target" : ""
+            }`}
+            onPointerEnter={() => {
+              if (!dragging) setPreviewDesktopId(desk.id);
+            }}
+            onDragOver={(event) => {
+              if (!event.dataTransfer.types.includes(DRAG_TYPE)) return;
+              event.preventDefault();
+              setDropTargetId(desk.id);
+            }}
+            onDragLeave={() => setDropTargetId(null)}
+            onDrop={(event) => {
+              event.preventDefault();
+              setDropTargetId(null);
+              const windowId = event.dataTransfer.getData(DRAG_TYPE);
+              if (windowId) moveWindowToDesktop(windowId, desk.id);
+            }}
+          >
+            <button
+              type="button"
+              className="task-view-desk-thumb"
+              style={wallpaperStyle}
+              onClick={() => {
+                switchDesktop(desk.id);
+                close();
+              }}
+              aria-label={`${desk.name} masaüstüne geç`}
+              aria-current={desk.id === currentDesktopId}
+            >
+              {allWindows
+                .filter((win) => win.desktopId === desk.id && !win.isMinimized)
+                .slice(0, 4)
+                .map((win) => (
+                  <span key={win.id} className="task-view-desk-icon">
+                    <AppWindowIcon appId={win.appId} size={16} />
+                  </span>
+                ))}
+            </button>
+            {desktops.length > 1 && (
+              <button
+                type="button"
+                className="task-view-desk-close"
+                aria-label={`${desk.name} masaüstünü kapat`}
+                onClick={() => removeDesktop(desk.id)}
+              >
+                <CaptionCloseGlyph />
+              </button>
+            )}
+            {renamingId === desk.id ? (
+              <input
+                className="task-view-desk-rename"
+                defaultValue={desk.name}
+                autoFocus
+                onFocus={(event) => event.currentTarget.select()}
+                onBlur={(event) => {
+                  renameDesktop(desk.id, event.currentTarget.value);
+                  setRenamingId(null);
+                }}
+                onKeyDown={(event) => {
+                  event.stopPropagation();
+                  if (event.key === "Enter") event.currentTarget.blur();
+                  if (event.key === "Escape") setRenamingId(null);
+                }}
+                aria-label="Masaüstü adı"
+              />
+            ) : (
+              <span
+                className="task-view-desk-name"
+                onDoubleClick={() => setRenamingId(desk.id)}
+                title="Yeniden adlandırmak için çift tıklayın"
+              >
+                {desk.name}
+              </span>
+            )}
+          </div>
+        ))}
+        <div className="task-view-desk new" role="listitem">
+          <button
+            type="button"
+            className="task-view-desk-thumb"
+            onClick={() => addDesktop(false)}
+            aria-label="Yeni masaüstü"
+          >
+            <Add size={20} />
+          </button>
+          <span className="task-view-desk-name">Yeni masaüstü</span>
+        </div>
       </div>
     </div>
   );

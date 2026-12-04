@@ -80,6 +80,13 @@ export interface AppWindow extends WindowBounds {
   params?: WindowParams;
   snapLayout?: SnapLayout | null;
   restoreBounds?: WindowBounds;
+  /** Virtual desktop the window lives on. */
+  desktopId: string;
+}
+
+export interface VirtualDesktop {
+  id: string;
+  name: string;
 }
 
 interface WorkArea {
@@ -88,7 +95,18 @@ interface WorkArea {
 }
 
 export interface WindowContextType {
+  /** Windows on the current virtual desktop. */
   windows: AppWindow[];
+  /** Windows on every virtual desktop. */
+  allWindows: AppWindow[];
+  desktops: VirtualDesktop[];
+  currentDesktopId: string;
+  addDesktop: (switchTo?: boolean) => void;
+  removeDesktop: (id: string) => void;
+  switchDesktop: (id: string) => void;
+  switchDesktopBy: (step: 1 | -1) => void;
+  renameDesktop: (id: string, name: string) => void;
+  moveWindowToDesktop: (windowId: string, desktopId: string) => void;
   activeWindowId: string | null;
   isShowingDesktop: boolean;
   openApp: (appId: string, params?: WindowParams) => void;
@@ -119,7 +137,11 @@ export interface WindowState {
   windows: AppWindow[];
   activeWindowId: string | null;
   desktopSnapshot: string[] | null;
+  desktops: VirtualDesktop[];
+  currentDesktopId: string;
 }
+
+export const DEFAULT_DESKTOP_ID = "desktop-1";
 
 export type WindowAction =
   | {
@@ -148,6 +170,12 @@ export type WindowAction =
   | { type: "toggle-desktop" }
   | { type: "cycle"; direction: 1 | -1 }
   | { type: "reconcile"; area: WorkArea }
+  | { type: "desktop-add"; id: string; switchTo: boolean }
+  | { type: "desktop-remove"; id: string }
+  | { type: "desktop-switch"; id: string }
+  | { type: "desktop-step"; step: 1 | -1 }
+  | { type: "desktop-rename"; id: string; name: string }
+  | { type: "desktop-move-window"; windowId: string; desktopId: string }
   | {
       type: "update-meta";
       id: string;
@@ -170,8 +198,13 @@ export const getWorkArea = (): WorkArea => ({
 const nextZIndex = (windows: AppWindow[]) =>
   Math.max(9, ...windows.map((item) => item.zIndex)) + 1;
 
-const topVisibleWindowId = (windows: AppWindow[]): string | null => {
-  const visible = windows.filter((item) => !item.isMinimized);
+const topVisibleWindowId = (
+  windows: AppWindow[],
+  desktopId: string,
+): string | null => {
+  const visible = windows.filter(
+    (item) => !item.isMinimized && item.desktopId === desktopId,
+  );
   if (visible.length === 0) return null;
   return visible.reduce((top, item) =>
     item.zIndex > top.zIndex ? item : top,
@@ -327,7 +360,10 @@ const createWindowId = (appId: string) => {
   return `${appId}:${randomPart}`;
 };
 
-const normalizeWindows = (value: unknown): AppWindow[] => {
+const normalizeWindows = (
+  value: unknown,
+  desktopIds: string[] = [DEFAULT_DESKTOP_ID],
+): AppWindow[] => {
   if (!Array.isArray(value)) return [];
   const area = getWorkArea();
   const windows = value.flatMap((item): AppWindow[] => {
@@ -377,6 +413,9 @@ const normalizeWindows = (value: unknown): AppWindow[] => {
         restoreBounds: isValidBounds(candidate.restoreBounds)
           ? clampBounds(candidate.restoreBounds, area)
           : undefined,
+        desktopId: desktopIds.includes(candidate.desktopId as string)
+          ? (candidate.desktopId as string)
+          : desktopIds[0],
       },
     ];
   });
@@ -385,21 +424,66 @@ const normalizeWindows = (value: unknown): AppWindow[] => {
   return windows.map((item) => ({ ...item, zIndex: 10 + byZ.indexOf(item) }));
 };
 
+export const normalizeDesktops = (
+  value: unknown,
+): { desktops: VirtualDesktop[]; currentDesktopId: string } => {
+  const fallback = {
+    desktops: [{ id: DEFAULT_DESKTOP_ID, name: "Masaüstü 1" }],
+    currentDesktopId: DEFAULT_DESKTOP_ID,
+  };
+  if (!value || typeof value !== "object") return fallback;
+  const candidate = value as { desktops?: unknown; currentDesktopId?: unknown };
+  if (!Array.isArray(candidate.desktops)) return fallback;
+  const desktops = candidate.desktops.filter(
+    (item): item is VirtualDesktop =>
+      Boolean(item) &&
+      typeof item.id === "string" &&
+      typeof item.name === "string",
+  );
+  if (desktops.length === 0) return fallback;
+  const currentDesktopId = desktops.some(
+    (item) => item.id === candidate.currentDesktopId,
+  )
+    ? (candidate.currentDesktopId as string)
+    : desktops[0].id;
+  return { desktops, currentDesktopId };
+};
+
 const loadInitialState = (): WindowState => {
   try {
+    const { desktops, currentDesktopId } = normalizeDesktops(
+      JSON.parse(localStorage.getItem("win11_desktops") ?? "null"),
+    );
     const windows = normalizeWindows(
       JSON.parse(localStorage.getItem("win11_windows") ?? "[]"),
+      desktops.map((item) => item.id),
     );
     const requestedActive = localStorage.getItem("win11_active_window_id");
     const activeWindowId = windows.some(
-      (item) => item.id === requestedActive && !item.isMinimized,
+      (item) =>
+        item.id === requestedActive &&
+        !item.isMinimized &&
+        item.desktopId === currentDesktopId,
     )
       ? requestedActive
-      : topVisibleWindowId(windows);
-    return { windows, activeWindowId, desktopSnapshot: null };
+      : topVisibleWindowId(windows, currentDesktopId);
+    return {
+      windows,
+      activeWindowId,
+      desktopSnapshot: null,
+      desktops,
+      currentDesktopId,
+    };
   } catch {
-    return { windows: [], activeWindowId: null, desktopSnapshot: null };
+    return createEmptyWindowState();
   }
+};
+
+/** Next free "Masaüstü N" name. */
+const nextDesktopName = (desktops: VirtualDesktop[]) => {
+  let n = desktops.length + 1;
+  while (desktops.some((item) => item.name === `Masaüstü ${n}`)) n += 1;
+  return `Masaüstü ${n}`;
 };
 
 export const windowReducer = (
@@ -422,6 +506,9 @@ export const windowReducer = (
 
       if (existing) {
         return {
+          ...state,
+          // A single-instance app open elsewhere pulls you to its desktop.
+          currentDesktopId: existing.desktopId,
           windows: state.windows.map((item) =>
             item.id === existing.id
               ? {
@@ -447,7 +534,8 @@ export const windowReducer = (
         definition.width,
         definition.height,
         action.area,
-        state.windows.length,
+        state.windows.filter((item) => item.desktopId === state.currentDesktopId)
+          .length,
       );
       const title =
         action.appId === "notepad" && action.params?.fileName
@@ -464,8 +552,10 @@ export const windowReducer = (
         zIndex,
         params: action.params,
         snapLayout: null,
+        desktopId: state.currentDesktopId,
       };
       return {
+        ...state,
         windows: [...state.windows, created],
         activeWindowId: id,
         desktopSnapshot: null,
@@ -475,10 +565,11 @@ export const windowReducer = (
     case "close": {
       const windows = state.windows.filter((item) => item.id !== action.id);
       return {
+        ...state,
         windows,
         activeWindowId:
           state.activeWindowId === action.id
-            ? topVisibleWindowId(windows)
+            ? topVisibleWindowId(windows, state.currentDesktopId)
             : state.activeWindowId,
         desktopSnapshot:
           state.desktopSnapshot?.filter((id) => id !== action.id) ?? null,
@@ -495,7 +586,7 @@ export const windowReducer = (
         windows,
         activeWindowId:
           state.activeWindowId === action.id
-            ? topVisibleWindowId(windows)
+            ? topVisibleWindowId(windows, state.currentDesktopId)
             : state.activeWindowId,
       };
     }
@@ -510,11 +601,14 @@ export const windowReducer = (
         !needsRaise &&
         state.activeWindowId === action.id &&
         !target.isMinimized &&
-        state.desktopSnapshot === null
+        state.desktopSnapshot === null &&
+        target.desktopId === state.currentDesktopId
       ) {
         return state;
       }
       return {
+        ...state,
+        currentDesktopId: target.desktopId,
         windows: state.windows.map((item) =>
           item.id === action.id
             ? {
@@ -565,6 +659,7 @@ export const windowReducer = (
         };
       });
       return {
+        ...state,
         windows,
         activeWindowId: action.id,
         desktopSnapshot: null,
@@ -577,6 +672,7 @@ export const windowReducer = (
       const base = target.restoreBounds ?? target;
       const zIndex = nextZIndex(state.windows);
       return {
+        ...state,
         windows: state.windows.map((item) =>
           item.id === action.id
             ? {
@@ -647,6 +743,7 @@ export const windowReducer = (
       const bounds = snapBounds(action.layout, action.area);
       const zIndex = nextZIndex(state.windows);
       return {
+        ...state,
         windows: state.windows.map((item) =>
           item.id === action.id
             ? {
@@ -668,10 +765,11 @@ export const windowReducer = (
     case "minimize-all":
       return {
         ...state,
-        windows: state.windows.map((item) => ({
-          ...item,
-          isMinimized: true,
-        })),
+        windows: state.windows.map((item) =>
+          item.desktopId === state.currentDesktopId
+            ? { ...item, isMinimized: true }
+            : item,
+        ),
         activeWindowId: null,
         desktopSnapshot: null,
       };
@@ -683,6 +781,7 @@ export const windowReducer = (
         );
         const topId = restorable.at(-1) ?? null;
         return {
+          ...state,
           windows: state.windows.map((item) =>
             restorable.includes(item.id)
               ? { ...item, isMinimized: false }
@@ -693,23 +792,28 @@ export const windowReducer = (
         };
       }
       const visible = state.windows
-        .filter((item) => !item.isMinimized)
+        .filter(
+          (item) =>
+            !item.isMinimized && item.desktopId === state.currentDesktopId,
+        )
         .sort((a, b) => a.zIndex - b.zIndex)
         .map((item) => item.id);
       if (visible.length === 0) return state;
       return {
-        windows: state.windows.map((item) => ({
-          ...item,
-          isMinimized: true,
-        })),
+        ...state,
+        windows: state.windows.map((item) =>
+          visible.includes(item.id) ? { ...item, isMinimized: true } : item,
+        ),
         activeWindowId: null,
         desktopSnapshot: visible,
       };
     }
 
     case "cycle": {
-      if (state.windows.length === 0) return state;
-      const ordered = [...state.windows].sort((a, b) => b.zIndex - a.zIndex);
+      const ordered = state.windows
+        .filter((item) => item.desktopId === state.currentDesktopId)
+        .sort((a, b) => b.zIndex - a.zIndex);
+      if (ordered.length === 0) return state;
       const currentIndex = ordered.findIndex(
         (item) => item.id === state.activeWindowId,
       );
@@ -719,6 +823,7 @@ export const windowReducer = (
       const target = ordered[targetIndex];
       const zIndex = nextZIndex(state.windows);
       return {
+        ...state,
         windows: state.windows.map((item) =>
           item.id === target.id
             ? { ...item, isMinimized: false, zIndex }
@@ -766,6 +871,103 @@ export const windowReducer = (
             : item,
         ),
       };
+    case "desktop-add": {
+      const desktops = [
+        ...state.desktops,
+        { id: action.id, name: nextDesktopName(state.desktops) },
+      ];
+      if (!action.switchTo) return { ...state, desktops };
+      return {
+        ...state,
+        desktops,
+        currentDesktopId: action.id,
+        activeWindowId: null,
+        desktopSnapshot: null,
+      };
+    }
+
+    case "desktop-remove": {
+      const index = state.desktops.findIndex((item) => item.id === action.id);
+      if (index < 0 || state.desktops.length < 2) return state;
+      const desktops = state.desktops.filter((item) => item.id !== action.id);
+      // Like Windows: windows move to the desktop on the left (or the new first).
+      const heir = desktops[Math.max(0, index - 1)].id;
+      const windows = state.windows.map((item) =>
+        item.desktopId === action.id ? { ...item, desktopId: heir } : item,
+      );
+      const currentDesktopId =
+        state.currentDesktopId === action.id ? heir : state.currentDesktopId;
+      return {
+        ...state,
+        desktops,
+        windows,
+        currentDesktopId,
+        activeWindowId:
+          currentDesktopId === state.currentDesktopId
+            ? state.activeWindowId
+            : topVisibleWindowId(windows, currentDesktopId),
+        desktopSnapshot: null,
+      };
+    }
+
+    case "desktop-switch":
+    case "desktop-step": {
+      let target: string;
+      if (action.type === "desktop-switch") {
+        if (!state.desktops.some((item) => item.id === action.id)) return state;
+        target = action.id;
+      } else {
+        const index = state.desktops.findIndex(
+          (item) => item.id === state.currentDesktopId,
+        );
+        const next = state.desktops[index + action.step];
+        if (!next) return state;
+        target = next.id;
+      }
+      if (target === state.currentDesktopId) return state;
+      return {
+        ...state,
+        currentDesktopId: target,
+        activeWindowId: topVisibleWindowId(state.windows, target),
+        desktopSnapshot: null,
+      };
+    }
+
+    case "desktop-rename": {
+      const name = action.name.trim();
+      if (!name) return state;
+      return {
+        ...state,
+        desktops: state.desktops.map((item) =>
+          item.id === action.id ? { ...item, name } : item,
+        ),
+      };
+    }
+
+    case "desktop-move-window": {
+      const target = state.windows.find((item) => item.id === action.windowId);
+      if (
+        !target ||
+        target.desktopId === action.desktopId ||
+        !state.desktops.some((item) => item.id === action.desktopId)
+      ) {
+        return state;
+      }
+      const windows = state.windows.map((item) =>
+        item.id === action.windowId
+          ? { ...item, desktopId: action.desktopId }
+          : item,
+      );
+      return {
+        ...state,
+        windows,
+        activeWindowId:
+          state.activeWindowId === action.windowId
+            ? topVisibleWindowId(windows, state.currentDesktopId)
+            : state.activeWindowId,
+      };
+    }
+
     default:
       return state;
   }
@@ -777,6 +979,8 @@ export const createEmptyWindowState = (): WindowState => ({
   windows: [],
   activeWindowId: null,
   desktopSnapshot: null,
+  desktops: [{ id: DEFAULT_DESKTOP_ID, name: "Masaüstü 1" }],
+  currentDesktopId: DEFAULT_DESKTOP_ID,
 });
 
 export const WindowProvider: React.FC<{ children: React.ReactNode }> = ({
@@ -815,6 +1019,20 @@ export const WindowProvider: React.FC<{ children: React.ReactNode }> = ({
     }, 180);
     return () => window.clearTimeout(timer);
   }, [state.activeWindowId, state.windows]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        "win11_desktops",
+        JSON.stringify({
+          desktops: state.desktops,
+          currentDesktopId: state.currentDesktopId,
+        }),
+      );
+    } catch {
+      /* storage unavailable */
+    }
+  }, [state.desktops, state.currentDesktopId]);
 
   const openApp = useCallback((appId: string, params?: WindowParams) => {
     dispatch({
@@ -902,9 +1120,55 @@ export const WindowProvider: React.FC<{ children: React.ReactNode }> = ({
     };
   }, [reconcileWindows]);
 
+  const addDesktop = useCallback(
+    (switchTo = false) =>
+      dispatch({
+        type: "desktop-add",
+        id: `desktop-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
+        switchTo,
+      }),
+    [],
+  );
+  const removeDesktop = useCallback(
+    (id: string) => dispatch({ type: "desktop-remove", id }),
+    [],
+  );
+  const switchDesktop = useCallback(
+    (id: string) => dispatch({ type: "desktop-switch", id }),
+    [],
+  );
+  const switchDesktopBy = useCallback(
+    (step: 1 | -1) => dispatch({ type: "desktop-step", step }),
+    [],
+  );
+  const renameDesktop = useCallback(
+    (id: string, name: string) => dispatch({ type: "desktop-rename", id, name }),
+    [],
+  );
+  const moveWindowToDesktop = useCallback(
+    (windowId: string, desktopId: string) =>
+      dispatch({ type: "desktop-move-window", windowId, desktopId }),
+    [],
+  );
+
+  const currentWindows = useMemo(
+    () =>
+      state.windows.filter((item) => item.desktopId === state.currentDesktopId),
+    [state.windows, state.currentDesktopId],
+  );
+
   const value = useMemo<WindowContextType>(
     () => ({
-      windows: state.windows,
+      windows: currentWindows,
+      allWindows: state.windows,
+      desktops: state.desktops,
+      currentDesktopId: state.currentDesktopId,
+      addDesktop,
+      removeDesktop,
+      switchDesktop,
+      switchDesktopBy,
+      renameDesktop,
+      moveWindowToDesktop,
       activeWindowId: state.activeWindowId,
       isShowingDesktop: state.desktopSnapshot !== null,
       openApp,
@@ -922,6 +1186,15 @@ export const WindowProvider: React.FC<{ children: React.ReactNode }> = ({
       updateWindowMeta,
     }),
     [
+      currentWindows,
+      state.desktops,
+      state.currentDesktopId,
+      addDesktop,
+      removeDesktop,
+      switchDesktop,
+      switchDesktopBy,
+      renameDesktop,
+      moveWindowToDesktop,
       closeWindow,
       cycleWindows,
       focusWindow,

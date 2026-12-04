@@ -478,8 +478,33 @@
 .snap-assist-card-thumb {
   display: grid;
   place-items: center;
-  height: 112px;
-  border-radius: var(--control-corner-radius);
-  background: var(--subtle-fill);
-  border: 1px solid var(--border-color);
+  height: 124px;
+}
+
+/* Live window thumbnails (Alt+Tab, Task View, taskbar previews) */
+.window-thumbnail {
+  position: relative;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--bg-color-solid);
+  flex-shrink: 0;
+}
+
+.window-thumbnail-host {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+.window-thumbnail-fallback {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+}
+
+.window-thumbnail-clone,
+.window-thumbnail-clone * {
+  animation: none !important;
+  transition: none !important;
 }

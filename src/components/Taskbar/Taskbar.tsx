@@ -1101,7 +1101,7 @@ export const Taskbar: React.FC = () => {
         />
       </div>
 
-      {preview && (
+      {preview && !isTaskViewOpen && (
         <TaskbarPreviewFlyout
           preview={preview}
           windows={windows}
@@ -1111,6 +1111,7 @@ export const Taskbar: React.FC = () => {
             setPreview(null);
             clearPreviewTimers();
           }}
+          onCloseWindow={(id) => closeWindow(id)}
           onCloseRequest={schedulePreviewClose}
           onKeepOpen={keepPreviewOpen}
         />

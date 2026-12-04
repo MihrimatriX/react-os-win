@@ -24,9 +24,11 @@ import "./window.css";
 interface WindowProps {
   win: AppWindow;
   children: React.ReactNode;
+  /** Lives on another virtual desktop: kept mounted but hidden. */
+  offDesktop?: boolean;
 }
 
-export const Window: React.FC<WindowProps> = ({ win, children }) => {
+export const Window: React.FC<WindowProps> = ({ win, children, offDesktop = false }) => {
   const {
     activeWindowId,
     closeWindow,
@@ -343,7 +345,7 @@ export const Window: React.FC<WindowProps> = ({ win, children }) => {
       };
 
   const motionStyle: React.CSSProperties = (() => {
-    if (win.isMinimized && phase !== "minimizing") {
+    if (offDesktop || (win.isMinimized && phase !== "minimizing")) {
       return { ...windowStyles, display: "none" };
     }
     if (phase === "closing") {
@@ -399,6 +401,7 @@ export const Window: React.FC<WindowProps> = ({ win, children }) => {
         )}
       <div
       ref={winRef}
+      data-window-id={win.id}
       className={`window-container ${isActive ? "active" : ""} ${
         win.isMaximized ? "maximized" : ""
       } ${win.isMinimized ? "minimized" : ""}`}
@@ -419,7 +422,7 @@ export const Window: React.FC<WindowProps> = ({ win, children }) => {
       }}
       role="dialog"
       aria-label={`${win.title} penceresi`}
-      aria-hidden={win.isMinimized}
+      aria-hidden={win.isMinimized || offDesktop}
     >
       {/* Resizer Handles (8 positions - only when not maximized) */}
       {!win.isMaximized && (

@@ -21,6 +21,7 @@ import TaskView from "./components/Taskbar/TaskView";
 import { useMicaSource } from "./hooks/useMicaSource";
 import ToastHost from "./components/Notifications/ToastHost";
 import SnapAssist from "./components/Window/SnapAssist";
+import AltTabSwitcher from "./components/Window/AltTabSwitcher";
 
 const OSContent: React.FC = () => {
   const {
@@ -37,6 +38,11 @@ const OSContent: React.FC = () => {
   useMicaSource(wallpaper);
   const {
     windows,
+    allWindows,
+    currentDesktopId,
+    switchDesktopBy,
+    addDesktop,
+    removeDesktop,
     activeWindowId,
     closeWindow,
     minimizeWindow,
@@ -44,7 +50,6 @@ const OSContent: React.FC = () => {
     restoreWindow,
     snapWindow,
     toggleShowDesktop,
-    cycleWindows,
     openApp,
   } = useWindow();
   const metaKeyUsedAsModifier = useRef(false);
@@ -118,12 +123,6 @@ const OSContent: React.FC = () => {
         return;
       }
 
-      if (e.altKey && e.key === "Tab") {
-        e.preventDefault();
-        cycleWindows(e.shiftKey ? -1 : 1);
-        return;
-      }
-
       if (e.ctrlKey && e.shiftKey && e.key === "Escape") {
         e.preventDefault();
         openApp("taskmgr");
@@ -136,6 +135,20 @@ const OSContent: React.FC = () => {
       }
 
       if (!e.metaKey || e.repeat) return;
+
+      if (e.ctrlKey) {
+        if (key === "d") {
+          e.preventDefault();
+          addDesktop(true);
+        } else if (e.key === "F4") {
+          e.preventDefault();
+          removeDesktop(currentDesktopId);
+        } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault();
+          switchDesktopBy(e.key === "ArrowRight" ? 1 : -1);
+        }
+        return;
+      }
 
       if (key === "d") {
         e.preventDefault();
@@ -196,7 +209,10 @@ const OSContent: React.FC = () => {
     restoreWindow,
     snapWindow,
     toggleShowDesktop,
-    cycleWindows,
+    addDesktop,
+    removeDesktop,
+    switchDesktopBy,
+    currentDesktopId,
     openApp,
     closeSystemPanels,
     isTaskViewOpen,
@@ -248,8 +264,12 @@ const OSContent: React.FC = () => {
           }}
         >
           <Desktop>
-            {windows.map((win) => (
-              <Window key={win.id} win={win}>
+            {allWindows.map((win) => (
+              <Window
+                key={win.id}
+                win={win}
+                offDesktop={win.desktopId !== currentDesktopId}
+              >
                 <AppHost win={win} onClose={closeWindow} />
               </Window>
             ))}
@@ -260,6 +280,7 @@ const OSContent: React.FC = () => {
           <CalendarPanel />
           <ToastHost />
           <SnapAssist />
+          <AltTabSwitcher />
           <WidgetsPanel />
           <TaskView />
           <Taskbar />
