@@ -1,6 +1,12 @@
 import React, { useRef, useState, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { useWindow } from "../../context/WindowContext";
+import {
+  SNAP_LAYOUT_GROUPS,
+  getWorkArea,
+  snapBounds,
+  useWindow,
+} from "../../context/WindowContext";
+import { requestSnapAssist } from "../../snapAssist";
 import { useSystem } from "../../context/SystemContext";
 import type {
   AppWindow,
@@ -36,6 +42,19 @@ export const Window: React.FC<WindowProps> = ({ win, children }) => {
 
   const winRef = useRef<HTMLDivElement>(null);
   const isActive = activeWindowId === win.id;
+
+  // Minimize / restore / close motion (Win11 shrinks toward the taskbar
+  // button and fades). Phase is derived from prop changes during render and
+  // cleared on animationend, so no timers are needed.
+  type MotionPhase = "idle" | "minimizing" | "restoring" | "closing";
+  const [phase, setPhase] = useState<MotionPhase>("idle");
+  const [lastMinimized, setLastMinimized] = useState(win.isMinimized);
+  // After the open animation, drop it so later animation swaps don't replay it.
+  const [opened, setOpened] = useState(false);
+  if (lastMinimized !== win.isMinimized) {
+    setLastMinimized(win.isMinimized);
+    setPhase(win.isMinimized ? "minimizing" : "restoring");
+  }
 
   // Snap Layouts state
   const [showSnapLayouts, setShowSnapLayouts] = useState(false);
@@ -111,7 +130,21 @@ export const Window: React.FC<WindowProps> = ({ win, children }) => {
         Math.max(0, dragStart.winY + deltaY),
       );
 
-      if (e.clientY <= 8) {
+      const edge = 10;
+      const corner = 120; // Win11 corner hot zones snap to quarters
+      const atLeft = e.clientX <= edge;
+      const atRight = e.clientX >= window.innerWidth - edge;
+      const nearTop = e.clientY <= corner;
+      const nearBottom = e.clientY >= workHeight - corner;
+      let zone: SnapLayout | "maximize" | null = null;
+      if (atLeft && nearTop) zone = "top-left";
+      else if (atLeft && nearBottom) zone = "bottom-left";
+      else if (atRight && nearTop) zone = "top-right";
+      else if (atRight && nearBottom) zone = "bottom-right";
+      if (zone) {
+        snapPreviewRef.current = zone;
+        setSnapPreview(zone);
+      } else if (e.clientY <= 8) {
         snapPreviewRef.current = "maximize";
         setSnapPreview("maximize");
       } else if (e.clientX <= 10) {
@@ -248,9 +281,15 @@ export const Window: React.FC<WindowProps> = ({ win, children }) => {
   };
 
   // SNAP HANDLER
-  const handleSnap = (type: SnapLayout) => {
+  const handleSnap = (type: SnapLayout, group?: SnapLayout[]) => {
     snapWindow(win.id, type);
     setShowSnapLayouts(false);
+    if (group) {
+      requestSnapAssist({
+        zones: group.filter((zone) => zone !== type),
+        placedIds: [win.id],
+      });
+    }
   };
 
   // RESIZE HANDLERS
@@ -303,14 +342,59 @@ export const Window: React.FC<WindowProps> = ({ win, children }) => {
         ["--win-y" as string]: `${win.y}px`,
       };
 
+  const motionStyle: React.CSSProperties = (() => {
+    if (win.isMinimized && phase !== "minimizing") {
+      return { ...windowStyles, display: "none" };
+    }
+    if (phase === "closing") {
+      return {
+        ...windowStyles,
+        animation: "winClose var(--duration-fast) var(--ease-accelerate) forwards",
+        pointerEvents: "none",
+      };
+    }
+    if (phase === "minimizing" || phase === "restoring") {
+      // Vector from the window centre to its taskbar button.
+      const box = win.isMaximized
+        ? { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight - 48 }
+        : { x: win.x, y: win.y, w: win.width, h: win.height };
+      const btn = document
+        .querySelector<HTMLElement>(`.app-icon-btn[data-app-id="${win.appId}"]`)
+        ?.getBoundingClientRect();
+      const tx = btn ? btn.left + btn.width / 2 : window.innerWidth / 2;
+      const ty = btn ? btn.top + btn.height / 2 : window.innerHeight;
+      return {
+        ...windowStyles,
+        ["--min-dx" as string]: `${tx - (box.x + box.w / 2)}px`,
+        ["--min-dy" as string]: `${ty - (box.y + box.h / 2)}px`,
+        pointerEvents: "none",
+        animation:
+          phase === "minimizing"
+            ? "winMinimize var(--duration-normal) var(--ease-accelerate) forwards"
+            : "winRestore var(--duration-normal) var(--ease-decelerate)",
+      };
+    }
+    return opened ? { ...windowStyles, animation: "none" } : windowStyles;
+  })();
+
   return (
     <>
       {snapPreview &&
         createPortal(
           <div
-            className={`window-snap-preview preview-${snapPreview}`}
+            className="window-snap-preview"
+            style={(() => {
+              const area = getWorkArea();
+              const b =
+                snapPreview === "maximize"
+                  ? { x: 0, y: 0, width: area.width, height: area.height }
+                  : snapBounds(snapPreview, area);
+              return { left: b.x + 8, top: b.y + 8, width: b.width - 16, height: b.height - 16 };
+            })()}
             aria-hidden="true"
-          />,
+          >
+            <AppWindowIcon appId={win.appId} size={48} />
+          </div>,
           document.body,
         )}
       <div
@@ -318,7 +402,13 @@ export const Window: React.FC<WindowProps> = ({ win, children }) => {
       className={`window-container ${isActive ? "active" : ""} ${
         win.isMaximized ? "maximized" : ""
       } ${win.isMinimized ? "minimized" : ""}`}
-      style={win.isMinimized ? { ...windowStyles, display: "none" } : windowStyles}
+      style={motionStyle}
+      onAnimationEnd={(e) => {
+        if (e.target !== e.currentTarget) return;
+        if (phase === "closing") closeWindow(win.id);
+        else if (phase !== "idle") setPhase("idle");
+        else if (!opened) setOpened(true);
+      }}
       onMouseDown={() => {
         focusWindow(win.id);
         closeSystemPanels();
@@ -415,42 +505,40 @@ export const Window: React.FC<WindowProps> = ({ win, children }) => {
               </button>
 
               {showSnapLayouts && !win.isMaximized && (
-                <div className="snap-layouts-dropdown glass">
-                  <button
-                    type="button"
-                    className="snap-layout-option option-split-half"
-                    onClick={() => handleSnap("left-half")}
-                    title="Sol Yarı"
-                    aria-label="Pencereyi sol yarıya yerleştir"
-                  />
-                  <button
-                    type="button"
-                    className="snap-layout-option option-split-half"
-                    onClick={() => handleSnap("right-half")}
-                    title="Sağ Yarı"
-                    aria-label="Pencereyi sağ yarıya yerleştir"
-                  />
-                  <button
-                    type="button"
-                    className="snap-layout-option option-split-third-left"
-                    onClick={() => handleSnap("left-third")}
-                    title="Sol Üçte Bir"
-                    aria-label="Pencereyi sol üçte bire yerleştir"
-                  />
-                  <button
-                    type="button"
-                    className="snap-layout-option option-split-third-right"
-                    onClick={() => handleSnap("right-twothird")}
-                    title="Sağ Üçte İki"
-                    aria-label="Pencereyi sağ üçte ikiye yerleştir"
-                  />
+                <div
+                  className="snap-layouts-dropdown"
+                  role="menu"
+                  aria-label="Ek düzenleri"
+                >
+                  {SNAP_LAYOUT_GROUPS.map((group) => (
+                    <div key={group.join("|")} className="snap-layout">
+                      {group.map((zone) => {
+                        const z = snapBounds(zone, { width: 100, height: 100 });
+                        return (
+                          <button
+                            type="button"
+                            key={zone}
+                            className="snap-zone"
+                            style={{
+                              left: `${z.x}%`,
+                              top: `${z.y}%`,
+                              width: `${z.width}%`,
+                              height: `${z.height}%`,
+                            }}
+                            onClick={() => handleSnap(zone, group)}
+                            aria-label={`Pencereyi yerleştir: ${zone}`}
+                          />
+                        );
+                      })}
+                    </div>
+                  ))}
                 </div>
               )}
             </div>
 
             <button
               className="ctrl-btn btn-close"
-              onClick={() => closeWindow(win.id)}
+              onClick={() => setPhase("closing")}
               title="Kapat"
               aria-label={`${win.title} penceresini kapat`}
             >

@@ -37,7 +37,11 @@ export type SnapLayout =
   | "center-third"
   | "right-third"
   | "left-twothird"
-  | "right-twothird";
+  | "right-twothird"
+  | "top-left"
+  | "top-right"
+  | "bottom-left"
+  | "bottom-right";
 
 const SNAP_LAYOUTS: SnapLayout[] = [
   "left-half",
@@ -47,6 +51,22 @@ const SNAP_LAYOUTS: SnapLayout[] = [
   "right-third",
   "left-twothird",
   "right-twothird",
+  "top-left",
+  "top-right",
+  "bottom-left",
+  "bottom-right",
+];
+
+/**
+ * Windows 11 Snap Layouts flyout (wide screens), each layout listed as its
+ * zones in the order Snap Assist fills them.
+ */
+export const SNAP_LAYOUT_GROUPS: SnapLayout[][] = [
+  ["left-half", "right-half"],
+  ["left-twothird", "right-third"],
+  ["left-third", "center-third", "right-third"],
+  ["left-half", "top-right", "bottom-right"],
+  ["top-left", "top-right", "bottom-left", "bottom-right"],
 ];
 
 export interface AppWindow extends WindowBounds {
@@ -136,7 +156,7 @@ export type WindowAction =
 
 const WindowContext = createContext<WindowContextType | undefined>(undefined);
 
-const getWorkArea = (): WorkArea => ({
+export const getWorkArea = (): WorkArea => ({
   width: Math.max(
     MIN_WINDOW_WIDTH,
     typeof window === "undefined" ? 1200 : window.innerWidth,
@@ -177,11 +197,28 @@ const clampBounds = (bounds: WindowBounds, area: WorkArea): WindowBounds => {
   return { x, y, width, height };
 };
 
-const snapBounds = (layout: SnapLayout, area: WorkArea): WindowBounds => {
+export const snapBounds = (
+  layout: SnapLayout,
+  area: WorkArea,
+): WindowBounds => {
   const half = Math.round(area.width / 2);
   const third = Math.round(area.width / 3);
+  const halfH = Math.round(area.height / 2);
 
   switch (layout) {
+    case "top-left":
+      return { x: 0, y: 0, width: half, height: halfH };
+    case "top-right":
+      return { x: half, y: 0, width: area.width - half, height: halfH };
+    case "bottom-left":
+      return { x: 0, y: halfH, width: half, height: area.height - halfH };
+    case "bottom-right":
+      return {
+        x: half,
+        y: halfH,
+        width: area.width - half,
+        height: area.height - halfH,
+      };
     case "left-half":
       return { x: 0, y: 0, width: half, height: area.height };
     case "right-half":

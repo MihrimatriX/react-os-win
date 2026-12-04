@@ -40,7 +40,7 @@
 
   /* Fluent motion (WinUI ControlFastOutSlowIn + durations) */
   --ease-decelerate: cubic-bezier(0, 0, 0, 1);
-  --ease-accelerate: cubic-bezier(1, 0, 1, 1);
+  --ease-accelerate: cubic-bezier(0.7, 0, 1, 0.5);
   --ease-standard: cubic-bezier(0.55, 0.55, 0, 1);
   --duration-fast: 167ms;
   --duration-normal: 250ms;
@@ -256,11 +256,11 @@ select {
 /* Animations */
 @keyframes startMenuSlideUp {
   from {
-    transform: translate(-50%, 12px) scale(0.97);
+    transform: translate(-50%, 48px);
     opacity: 0;
   }
   to {
-    transform: translate(-50%, 0) scale(1);
+    transform: translate(-50%, 0);
     opacity: 1;
   }
 }
@@ -296,7 +296,7 @@ select {
 
 @keyframes windowOpen {
   from {
-    transform: scale(0.98);
+    transform: scale(0.94);
     opacity: 0;
   }
   to {

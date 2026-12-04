@@ -1,5 +1,6 @@
 ﻿import React, { useState } from "react";
 import { useSystem } from "../../context/SystemContext";
+import { notify } from "../../notifications";
 import {
   Search,
   Download,
@@ -129,6 +130,13 @@ export const StoreApp: React.FC = () => {
     window.setTimeout(() => {
       installApp(appId);
       setInstallingIds((prev) => ({ ...prev, [appId]: false }));
+      const app = STORE_APPS.find((a) => a.id === appId);
+      notify({
+        appId: "store",
+        appName: "Microsoft Store",
+        title: `${app?.name ?? "Uygulama"} yüklendi`,
+        body: "Başlat menüsünden açabilirsiniz.",
+      });
     }, 1800);
   };
 

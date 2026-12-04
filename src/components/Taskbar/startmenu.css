@@ -3,8 +3,8 @@
   bottom: calc(var(--taskbar-height) + 12px);
   left: 50%;
   transform: translateX(-50%);
-  width: min(640px, calc(100vw - 24px));
-  height: min(700px, calc(100dvh - var(--taskbar-height) - 24px));
+  width: min(768px, calc(100vw - 24px));
+  height: min(760px, calc(100dvh - var(--taskbar-height) - 24px));
   border-radius: var(--flyout-corner-radius);
   display: flex;
   flex-direction: column;
@@ -82,49 +82,69 @@
   letter-spacing: 0.01em;
 }
 
-.all-apps-btn {
-  background: var(--subtle-fill);
-  border: 1px solid var(--border-color);
-  border-radius: var(--control-corner-radius);
-  font-size: var(--type-caption);
-  font-weight: 500;
-  padding: 5px 10px;
-  color: var(--text-color);
-  cursor: default;
-  transition: background-color 0.12s ease;
+
+
+
+/* Grid of Pinned Apps */
+
+/* New Win11 Start: one scrolling page (Pinned, Recommended, All) */
+.start-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  margin: 0 -28px;
+  padding: 0 28px 16px;
+  scrollbar-gutter: stable;
 }
 
-.all-apps-btn:hover {
+.start-section + .start-section {
+  margin-top: 24px;
+}
+
+.start-link-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--control-corner-radius);
+  background: var(--subtle-fill);
+  color: var(--text-color);
+  font-size: var(--type-caption);
+  cursor: default;
+}
+
+.start-link-btn:hover {
   background: var(--subtle-fill-hover);
 }
 
-.all-apps-btn:active {
+.start-link-btn:active {
   background: var(--subtle-fill-pressed);
 }
 
-/* Grid of Pinned Apps */
-.pinned-apps-section {
-  flex: 0 1 auto;
-  min-height: 0;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
+.category-back {
+  margin: 0 0 12px 8px;
+}
+
+.view-picker {
+  position: relative;
+}
+
+.view-picker-menu.context-menu {
+  top: calc(100% + 4px);
+  right: 0;
+  width: 160px;
+  font-weight: 400;
+  z-index: 5;
 }
 
 .apps-grid {
   display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  grid-gap: 4px 2px;
-  max-height: 288px;
-  overflow-y: auto;
-  padding: 0 2px;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 4px;
 }
 
-.apps-grid.all-apps-grid {
-  max-height: none;
-  flex: 1 1 auto;
-  min-height: 0;
-}
 
 .grid-app-item {
   display: flex;
@@ -181,17 +201,113 @@
 }
 
 /* Recommended Section */
-.recommended-section {
-  flex: 1;
-  border-top: 1px solid var(--border-color);
-  padding-top: 18px;
-  min-height: 0;
-}
 
 .recent-files-list {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  grid-gap: 4px 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px 8px;
+}
+
+/* All → Category view: rounded tiles holding up to 3 icons + a cluster */
+.category-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px 12px;
+}
+
+.category-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.category-tile {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  width: 100%;
+  max-width: 152px;
+  aspect-ratio: 1;
+  padding: 16px;
+  border-radius: var(--overlay-corner-radius);
+  background: var(--subtle-fill);
+  border: 1px solid var(--border-color);
+  transition: background-color 0.083s ease;
+}
+
+.category-tile:hover {
+  background: var(--subtle-fill-hover);
+}
+
+.category-app {
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--control-corner-radius);
+  background: transparent;
+}
+
+.category-app:hover {
+  background: var(--subtle-fill-hover);
+}
+
+.category-more {
+  grid-template-columns: repeat(2, 14px);
+  gap: 4px;
+  place-content: center;
+}
+
+.category-name {
+  font-size: var(--type-caption);
+  text-align: center;
+}
+
+/* All → List view, and search results */
+.apps-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.apps-list-letter {
+  height: 32px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  font-size: var(--type-body);
+  font-weight: 600;
+}
+
+.list-app-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--control-corner-radius);
+  background: transparent;
+  color: var(--text-color);
+  font-size: var(--type-body);
+  text-align: left;
+}
+
+.list-app-item:hover {
+  background: var(--subtle-fill-hover);
+}
+
+.list-app-item:active {
+  background: var(--subtle-fill-pressed);
+}
+
+.best-match {
+  margin-bottom: 16px;
+}
+
+.best-match .list-app-item {
+  height: 64px;
 }
 
 .recent-file-item {
@@ -239,7 +355,7 @@
 }
 
 .no-recent {
-  grid-column: span 2;
+  grid-column: 1 / -1;
   text-align: center;
   color: var(--text-muted);
   font-size: var(--type-body);
@@ -250,7 +366,7 @@
 .start-menu-footer {
   height: 64px;
   border-top: 1px solid var(--border-color);
-  margin: auto -28px 0;
+  margin: 0 -28px;
   background: color-mix(in srgb, var(--mica-bg) 88%, transparent);
   display: flex;
   justify-content: space-between;
@@ -369,6 +485,16 @@
   background-color: var(--subtle-fill-pressed);
 }
 
+@media (max-width: 800px) {
+  .apps-grid {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .category-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 560px) {
   .start-menu-container {
     left: 12px;
@@ -384,6 +510,10 @@
     gap: 4px;
   }
 
+  .category-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
   .recent-files-list {
     grid-template-columns: 1fr;
   }
@@ -393,8 +523,13 @@
   }
 
   .start-menu-footer {
-    margin: 12px -20px 0;
+    margin: 0 -20px;
     padding: 0 20px;
+  }
+
+  .start-scroll {
+    margin: 0 -20px;
+    padding: 0 20px 16px;
   }
 }
 
@@ -403,20 +538,8 @@
     height: min(580px, calc(100dvh - var(--taskbar-height) - 24px));
   }
 
-  .apps-grid {
-    max-height: 180px;
-  }
 }
 
-@media (max-height: 610px) {
-  .recommended-section {
-    display: none;
-  }
-
-  .apps-grid {
-    max-height: calc(100% - 40px);
-  }
-}
 
 .start-search-bar input:focus-visible {
   outline: none;

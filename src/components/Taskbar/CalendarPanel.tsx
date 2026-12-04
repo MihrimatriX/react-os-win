@@ -11,9 +11,20 @@ import {
   X,
 } from "../Common/FluentIcons";
 import { useSystem } from "../../context/SystemContext";
+import { onNotify } from "../../notifications";
+import { AppWindowIcon } from "../Common/Win11Icons";
 import "./calendar.css";
 
-const INITIAL_NOTIFICATIONS = [
+type NotificationItem = {
+  id: string;
+  icon: "shield" | "monitor" | "app";
+  appId?: string;
+  title: string;
+  body: string;
+  time: string;
+};
+
+const INITIAL_NOTIFICATIONS: NotificationItem[] = [
   {
     id: "sec",
     icon: "shield" as const,
@@ -53,6 +64,24 @@ export const CalendarPanel: React.FC = () => {
       setSelectedDay(null);
     }
   }
+
+  useEffect(
+    () =>
+      onNotify((n) =>
+        setNotifications((list) => [
+          {
+            id: n.id,
+            icon: "app",
+            appId: n.appId,
+            title: n.appName,
+            body: n.body ? `${n.title}. ${n.body}` : n.title,
+            time: "Şimdi",
+          },
+          ...list,
+        ]),
+      ),
+    [],
+  );
 
   useEffect(() => {
     const interval = window.setInterval(() => setNow(new Date()), 60000);
@@ -143,7 +172,9 @@ export const CalendarPanel: React.FC = () => {
               <article className="notif-card" key={notification.id}>
                 <div className="notif-card-top">
                   <span className="notif-card-icon" aria-hidden>
-                    {notification.icon === "shield" ? (
+                    {notification.icon === "app" && notification.appId ? (
+                      <AppWindowIcon appId={notification.appId} size={18} />
+                    ) : notification.icon === "shield" ? (
                       <Shield size={18} />
                     ) : (
                       <Monitor size={18} />

@@ -821,6 +821,7 @@ export const Taskbar: React.FC = () => {
               return (
                 <button
                   key={`launch-${entry.appId}`}
+                  data-app-id={entry.appId}
                   className="taskbar-btn app-icon-btn"
                   onClick={() => {
                     setMenu(null);
@@ -885,6 +886,7 @@ export const Taskbar: React.FC = () => {
             return (
               <button
                 key={`running-${entry.appId}`}
+                data-app-id={entry.appId}
                 className={`taskbar-btn app-icon-btn open ${isActive ? "active" : ""} ${multi ? "multi" : ""} ${allMinimized ? "minimized" : ""}`}
                 onClick={handleAppClick}
                 onMouseEnter={(e) => {
