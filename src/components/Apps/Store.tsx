@@ -11,7 +11,7 @@ import {
   Sparkles,
   CloudSun,
   Check,
-} from "lucide-react";
+} from "../Common/FluentIcons";
 import { AppWindowIcon, StoreIcon } from "../Common/Win11Icons";
 import "./store.css";
 

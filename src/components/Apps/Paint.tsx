@@ -11,7 +11,7 @@ import {
   Minus,
   Square,
   Circle,
-} from "lucide-react";
+} from "../Common/FluentIcons";
 import "./paint.css";
 import { userPath } from "../../osUser";
 

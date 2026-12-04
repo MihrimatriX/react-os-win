@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect, useCallback } from "react";
-import { X, Plus } from "lucide-react";
+import { X, Plus } from "../Common/FluentIcons";
 import {
   CaptionCloseGlyph,
   CaptionMaximizeGlyph,

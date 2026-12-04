@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Search, Wind, Droplets, Sun, Eye, Navigation } from "lucide-react";
+import { Search, Wind, Droplets, Sun, Eye, Navigation } from "../Common/FluentIcons";
 import "./weather.css";
 
 interface WeatherInfo {

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { useSystem } from "../../context/SystemContext";
 import { useWindow } from "../../context/WindowContext";
 import { getAppDefinition } from "../../appCatalog";
-import { Send, Sparkles } from "lucide-react";
+import { Send, Sparkles } from "../Common/FluentIcons";
 import "./copilot.css";
 
 interface Message {

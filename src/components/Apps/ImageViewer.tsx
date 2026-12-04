@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from "react";
 import { useSystem } from "../../context/SystemContext";
 import { useFS, type VFSNode } from "../../context/FSContext";
-import { Image, Trash2, Wallpaper, ChevronLeft } from "lucide-react";
+import { Image, Trash2, Wallpaper, ChevronLeft } from "../Common/FluentIcons";
 import { userPath } from "../../osUser";
 import "./imageviewer.css";
 

@@ -12,7 +12,7 @@ import {
   X,
   ArrowUp,
   ArrowDown,
-} from "lucide-react";
+} from "../Common/FluentIcons";
 import "./bios.css";
 import { OS_USER } from "../../osUser";
 import { BIOS_POST_MS } from "./bootTimings";
