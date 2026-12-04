@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { LockKeyhole, LogOut, Power, RotateCw, Search } from "lucide-react";
+import { LockKeyhole, LogOut, Power, RotateCw, Search } from "../Common/FluentIcons";
 import { APP_CATALOG } from "../../appCatalog";
 import { useFS, type VFSNode } from "../../context/FSContext";
 import { useSystem } from "../../context/SystemContext";

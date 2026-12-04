@@ -213,3 +213,21 @@ export const CaptionCloseGlyph: React.FC = () => (
     <path d="M0.5 0.5l9 9M9.5 0.5l-9 9" />
   </svg>
 );
+
+/** Win11 Task View taskbar glyph: a filled tile over an outlined one. */
+export const TaskViewGlyph: React.FC<{ size?: number }> = ({ size = 20 }) => (
+  <svg width={size} height={size} viewBox="0 0 20 20" aria-hidden="true">
+    <rect
+      x="7.5"
+      y="2.5"
+      width="10"
+      height="10"
+      rx="2"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.2"
+      opacity="0.75"
+    />
+    <rect x="2" y="7" width="11" height="11" rx="2.2" fill="currentColor" />
+  </svg>
+);

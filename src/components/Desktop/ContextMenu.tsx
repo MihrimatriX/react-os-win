@@ -12,7 +12,7 @@ import {
   Edit3,
   Sun,
   Moon,
-} from "lucide-react";
+} from "../Common/FluentIcons";
 import { useSystem } from "../../context/SystemContext";
 import { userPath } from "../../osUser";
 import { openNode } from "./openNode";

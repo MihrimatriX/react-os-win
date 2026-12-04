@@ -21,8 +21,7 @@ import {
   Settings,
   EyeOff,
   Activity,
-  PanelsTopLeft,
-} from "lucide-react";
+} from "../Common/FluentIcons";
 import {
   FolderIcon,
   EdgeIcon,
@@ -32,6 +31,7 @@ import {
   DiscordIcon,
   SpotifyIcon,
   SteamIcon,
+  TaskViewGlyph,
 } from "../Common/Win11Icons";
 import {
   TASKBAR_PINNED_APP_IDS,
@@ -794,7 +794,7 @@ export const Taskbar: React.FC = () => {
             title="Arama"
             aria-label="Ara"
           >
-            <Search size={18} strokeWidth={2.1} color="var(--text-color)" />
+            <Search size={20} />
           </button>
 
           <button
@@ -810,7 +810,7 @@ export const Taskbar: React.FC = () => {
             aria-label="Görev görünümü"
             aria-pressed={isTaskViewOpen}
           >
-            <PanelsTopLeft size={18} strokeWidth={2} color="var(--text-color)" />
+            <TaskViewGlyph size={20} />
           </button>
         </div>
 

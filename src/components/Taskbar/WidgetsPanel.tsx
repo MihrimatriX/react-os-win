@@ -9,7 +9,7 @@ import {
   AlertTriangle,
   TrendingUp,
   TrendingDown,
-} from "lucide-react";
+} from "../Common/FluentIcons";
 import "./widgets.css";
 
 /** Clamp an alarm hour/minute field to 0..max as a two-digit string. */

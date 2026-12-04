@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useSystem } from "../../context/SystemContext";
 import { OS_USER } from "../../osUser";
-import { Wifi, Volume2, Power } from "lucide-react";
+import { Wifi, Volume2, Power } from "../Common/FluentIcons";
 import LiveWallpaper from "../Desktop/LiveWallpaper";
 import { isLiveWallpaper } from "../../wallpapers";
 import {

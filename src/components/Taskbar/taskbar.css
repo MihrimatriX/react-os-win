@@ -389,7 +389,7 @@
   bottom: calc(100% + 12px);
   left: 50%;
   transform: translateX(-50%);
-  background: var(--acrylic-bg);
+  background: var(--acrylic-noise), var(--acrylic-bg);
   border: 1px solid var(--glass-border);
   box-shadow: var(--flyout-shadow);
   border-radius: var(--flyout-corner-radius);
