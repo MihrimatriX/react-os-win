@@ -285,6 +285,8 @@ export const Window: React.FC<WindowProps> = ({ win, children }) => {
         width: "100vw",
         height: "calc(100vh - var(--taskbar-height))",
         zIndex: win.zIndex,
+        ["--win-x" as string]: "0px",
+        ["--win-y" as string]: "0px",
         borderRadius: 0,
         animation: "none",
         transform: "none",
@@ -297,6 +299,8 @@ export const Window: React.FC<WindowProps> = ({ win, children }) => {
         width: `${win.width}px`,
         height: `${win.height}px`,
         zIndex: win.zIndex,
+        ["--win-x" as string]: `${win.x}px`,
+        ["--win-y" as string]: `${win.y}px`,
       };
 
   return (
@@ -311,7 +315,7 @@ export const Window: React.FC<WindowProps> = ({ win, children }) => {
         )}
       <div
       ref={winRef}
-      className={`window-container glass ${isActive ? "active" : ""} ${
+      className={`window-container ${isActive ? "active" : ""} ${
         win.isMaximized ? "maximized" : ""
       } ${win.isMinimized ? "minimized" : ""}`}
       style={win.isMinimized ? { ...windowStyles, display: "none" } : windowStyles}

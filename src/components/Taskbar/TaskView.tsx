@@ -1,5 +1,5 @@
 import React, { useEffect, useRef } from "react";
-import { X, PanelsTopLeft } from "lucide-react";
+import { X, PanelsTopLeft } from "../Common/FluentIcons";
 import { useSystem } from "../../context/SystemContext";
 import { useWindow } from "../../context/WindowContext";
 import { AppWindowIcon } from "../Common/Win11Icons";

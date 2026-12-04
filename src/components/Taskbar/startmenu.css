@@ -14,7 +14,7 @@
   animation: startMenuSlideUp 0.28s cubic-bezier(0.1, 0.9, 0.2, 1);
   border: 1px solid var(--glass-border);
   overflow: hidden;
-  background: var(--acrylic-bg);
+  background: var(--acrylic-noise), var(--acrylic-bg);
   backdrop-filter: var(--acrylic-blur);
   -webkit-backdrop-filter: var(--acrylic-blur);
 }
@@ -335,7 +335,7 @@
   box-shadow: var(--flyout-shadow);
   border: 1px solid var(--glass-border);
   z-index: 1000;
-  background: var(--acrylic-bg);
+  background: var(--acrylic-noise), var(--acrylic-bg);
   backdrop-filter: var(--acrylic-blur);
   -webkit-backdrop-filter: var(--acrylic-blur);
 }

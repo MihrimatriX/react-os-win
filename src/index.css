@@ -72,9 +72,12 @@
 
   /* Mica / Acrylic */
   --mica-bg: rgba(243, 243, 243, 0.88);
-  --acrylic-bg: rgba(249, 249, 249, 0.88);
+  /* Acrylic (WinUI AcrylicBackgroundFillColorDefault): tint #FCFCFC, high
+     luminosity opacity, 30px blur and a faint noise texture. */
+  --acrylic-bg: rgba(252, 252, 252, 0.85);
   --mica-blur: blur(60px) saturate(140%);
-  --acrylic-blur: blur(40px) saturate(175%);
+  --acrylic-blur: blur(30px) saturate(125%);
+  --acrylic-noise: url("data:image/svg+xml,%3Csvg viewBox='0 0 128 128' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
   --flyout-shadow:
     0 14px 40px rgba(0, 0, 0, 0.18),
     0 4px 12px rgba(0, 0, 0, 0.08),
@@ -115,7 +118,7 @@
   --accent-dark: #0078d4;
 
   --mica-bg: rgba(32, 32, 32, 0.9);
-  --acrylic-bg: rgba(44, 44, 44, 0.88);
+  --acrylic-bg: rgba(44, 44, 44, 0.9);
   --flyout-shadow:
     0 14px 40px rgba(0, 0, 0, 0.55),
     0 4px 14px rgba(0, 0, 0, 0.35),
@@ -176,7 +179,7 @@ select {
 
 /* Acrylic / Mica glass surfaces */
 .glass {
-  background: var(--acrylic-bg);
+  background: var(--acrylic-noise), var(--acrylic-bg);
   backdrop-filter: var(--acrylic-blur);
   -webkit-backdrop-filter: var(--acrylic-blur);
   border: 1px solid var(--glass-border);
@@ -408,4 +411,15 @@ select {
   color: var(--text-color);
   opacity: 0.75;
   font-size: 13px;
+}
+
+/* Night light (Quick Settings): warm overlay above everything, no input */
+html[data-night-light] body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 2000001;
+  pointer-events: none;
+  background: rgba(255, 140, 40, 0.16);
+  mix-blend-mode: multiply;
 }

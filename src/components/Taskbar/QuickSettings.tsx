@@ -16,7 +16,7 @@ import {
   Leaf,
   Moon,
   Pencil,
-} from "lucide-react";
+} from "../Common/FluentIcons";
 import {
   wifiStatusLabel,
   bluetoothStatusLabel,
@@ -35,8 +35,6 @@ export const QuickSettings: React.FC = () => {
     setVolume,
     brightness,
     setBrightness,
-    theme,
-    toggleTheme,
     airplaneMode,
     setAirplaneMode,
     energySaver,
@@ -45,6 +43,15 @@ export const QuickSettings: React.FC = () => {
 
   const { openApp } = useWindow();
   const [editMode, setEditMode] = useState(false);
+  // Night light lives on <html> so it survives the flyout unmounting.
+  const [nightLight, setNightLightState] = useState(
+    () => document.documentElement.hasAttribute("data-night-light"),
+  );
+  const setNightLight = (on: boolean) => {
+    if (on) document.documentElement.setAttribute("data-night-light", "");
+    else document.documentElement.removeAttribute("data-night-light");
+    setNightLightState(on);
+  };
 
   if (!isQuickSettingsOpen) return null;
 
@@ -81,52 +88,46 @@ export const QuickSettings: React.FC = () => {
       id: "wifi",
       label: wifiStatusLabel(wifi, airplaneMode),
       active: wifi && !airplaneMode,
-      icon: wifi && !airplaneMode ? <Wifi size={20} /> : <WifiOff size={20} />,
+      icon: wifi && !airplaneMode ? <Wifi size={16} /> : <WifiOff size={16} />,
       onToggle: () => setWifi(!wifi),
       onExpand: () => openSettings("network"),
-      split: true,
     },
     {
       id: "bt",
       label: bluetoothStatusLabel(bluetooth, airplaneMode),
       active: bluetooth && !airplaneMode,
-      icon: <Bluetooth size={20} />,
+      icon: <Bluetooth size={16} />,
       onToggle: () => setBluetooth(!bluetooth),
       onExpand: () => openSettings("devices"),
-      split: true,
     },
     {
       id: "airplane",
       label: "Uçak modu",
       active: airplaneMode,
-      icon: <Plane size={20} />,
+      icon: <Plane size={16} />,
       onToggle: () => setAirplaneMode(!airplaneMode),
-      split: false,
     },
     {
       id: "energy",
       label: "Enerji tasarrufu",
       active: energySaver,
-      icon: <Leaf size={20} />,
+      icon: <Leaf size={16} />,
       onToggle: () => setEnergySaver(!energySaver),
-      split: false,
     },
     {
-      id: "theme",
-      label: theme === "dark" ? "Karanlık" : "Aydınlık",
-      active: theme === "dark",
-      icon: <Moon size={20} />,
-      onToggle: () => toggleTheme(),
-      split: false,
+      id: "nightlight",
+      label: "Gece ışığı",
+      active: nightLight,
+      icon: <Moon size={16} />,
+      onToggle: () => setNightLight(!nightLight),
     },
     {
       id: "a11y",
       label: "Erişilebilirlik",
       active: false,
-      icon: <Accessibility size={20} />,
+      icon: <Accessibility size={16} />,
       onToggle: () => openSettings("accessibility"),
       onExpand: () => openSettings("accessibility"),
-      split: true,
     },
   ];
 
@@ -137,102 +138,116 @@ export const QuickSettings: React.FC = () => {
       aria-label="Hızlı ayarlar"
       onClick={(e) => e.stopPropagation()}
     >
-      <div className="qs-header">
-        <span className="qs-header-title">Hızlı ayarlar</span>
-        <button
-          type="button"
-          className={`qs-edit-btn ${editMode ? "active" : ""}`}
-          title="Hızlı ayarları düzenle"
-          aria-label="Hızlı ayarları düzenle"
-          aria-pressed={editMode}
-          onClick={() => setEditMode((v) => !v)}
-        >
-          <Pencil size={14} />
-        </button>
-      </div>
+      <div className="qs-body">
+        <div className={`qs-tiles ${editMode ? "editing" : ""}`}>
+          {tiles.map((tile) => (
+            <div key={tile.id} className="qs-tile-cell">
+              <div
+                className={`qs-tile ${tile.active ? "active" : ""} ${tile.onExpand ? "split" : ""}`}
+              >
+                <button
+                  type="button"
+                  className="qs-tile-main"
+                  onClick={tile.onToggle}
+                  aria-pressed={tile.active}
+                  aria-label={tile.label}
+                >
+                  {tile.icon}
+                </button>
+                {tile.onExpand && (
+                  <button
+                    type="button"
+                    className="qs-tile-expand"
+                    onClick={tile.onExpand}
+                    aria-label={`${tile.label} seçenekleri`}
+                  >
+                    <ChevronRight size={12} />
+                  </button>
+                )}
+              </div>
+              <span className="qs-tile-label">{tile.label}</span>
+            </div>
+          ))}
+        </div>
 
-      <div className={`qs-tiles ${editMode ? "editing" : ""}`}>
-        {tiles.map((tile) => (
-          <div
-            key={tile.id}
-            className={`qs-tile ${tile.active ? "active" : ""} ${tile.split ? "split" : ""}`}
-          >
+        <div className="qs-sliders">
+          <div className="qs-slider-row">
+            <span className="qs-slider-icon" aria-hidden>
+              <SunDim size={16} />
+            </span>
+            <input
+              type="range"
+              min={10}
+              max={100}
+              value={brightness}
+              onChange={(e) => setBrightness(parseInt(e.target.value, 10))}
+              className="qs-slider"
+              style={{ ["--val" as string]: `${((brightness - 10) / 90) * 100}%` }}
+              aria-label="Ekran parlaklığı"
+              aria-valuetext={`Yüzde ${brightness}`}
+            />
+            <span className="qs-slider-trailing" aria-hidden />
+          </div>
+          <div className="qs-slider-row">
             <button
               type="button"
-              className="qs-tile-main"
-              onClick={tile.onToggle}
-              aria-pressed={tile.active}
-              title={tile.label}
+              className="qs-slider-icon qs-slider-mute"
+              onClick={() => setVolume(volume === 0 ? 70 : 0)}
+              aria-label={volume === 0 ? "Sesi aç" : "Sesi kapat"}
             >
-              <span className="qs-tile-icon">{tile.icon}</span>
-              <span className="qs-tile-label">{tile.label}</span>
+              {volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
             </button>
-            {tile.split && tile.onExpand && (
-              <button
-                type="button"
-                className="qs-tile-expand"
-                onClick={tile.onExpand}
-                title={`${tile.label} seçenekleri`}
-                aria-label={`${tile.label} seçenekleri`}
-              >
-                <ChevronRight size={14} />
-              </button>
-            )}
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={volume}
+              onChange={(e) => setVolume(parseInt(e.target.value, 10))}
+              onMouseUp={() => playVolumeBeep(volume)}
+              onTouchEnd={() => playVolumeBeep(volume)}
+              className="qs-slider"
+              style={{ ["--val" as string]: `${volume}%` }}
+              aria-label="Ses düzeyi"
+              aria-valuetext={`Yüzde ${volume}`}
+            />
+            <button
+              type="button"
+              className="qs-slider-trailing"
+              onClick={() => openSettings("system")}
+              aria-label="Ses çıkışını seç"
+            >
+              <ChevronRight size={12} />
+            </button>
           </div>
-        ))}
-      </div>
-
-      <div className="qs-sliders">
-        <div className="qs-slider-row">
-          <SunDim size={18} className="qs-slider-icon" aria-hidden />
-          <input
-            type="range"
-            min={10}
-            max={100}
-            value={brightness}
-            onChange={(e) => setBrightness(parseInt(e.target.value, 10))}
-            className="qs-slider"
-            aria-label="Ekran parlaklığı"
-            aria-valuetext={`Yüzde ${brightness}`}
-          />
-        </div>
-        <div className="qs-slider-row">
-          <button
-            type="button"
-            className="qs-slider-mute"
-            onClick={() => setVolume(volume === 0 ? 70 : 0)}
-            aria-label={volume === 0 ? "Sesi aç" : "Sesi kapat"}
-          >
-            {volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
-          </button>
-          <input
-            type="range"
-            min={0}
-            max={100}
-            value={volume}
-            onChange={(e) => setVolume(parseInt(e.target.value, 10))}
-            onMouseUp={() => playVolumeBeep(volume)}
-            onTouchEnd={() => playVolumeBeep(volume)}
-            className="qs-slider"
-            aria-label="Ses düzeyi"
-            aria-valuetext={`Yüzde ${volume}`}
-          />
         </div>
       </div>
 
       <div className="qs-footer">
         <div className="qs-battery">
-          <Battery size={16} style={{ color: "#4cd964" }} aria-hidden />
+          <Battery size={16} aria-hidden />
           <span>%100</span>
         </div>
-        <button
-          type="button"
-          className="qs-all-settings"
-          onClick={() => openSettings()}
-        >
-          Tüm ayarlar
-          <Settings size={14} />
-        </button>
+        <div className="qs-footer-actions">
+          <button
+            type="button"
+            className={`qs-footer-btn ${editMode ? "active" : ""}`}
+            title="Hızlı ayarları düzenle"
+            aria-label="Hızlı ayarları düzenle"
+            aria-pressed={editMode}
+            onClick={() => setEditMode((v) => !v)}
+          >
+            <Pencil size={16} />
+          </button>
+          <button
+            type="button"
+            className="qs-footer-btn"
+            title="Tüm ayarlar"
+            aria-label="Tüm ayarlar"
+            onClick={() => openSettings()}
+          >
+            <Settings size={16} />
+          </button>
+        </div>
       </div>
     </div>
   );

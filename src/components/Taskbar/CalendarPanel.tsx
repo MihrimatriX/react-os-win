@@ -1,5 +1,15 @@
 import React, { useEffect, useState } from "react";
-import { Bell, ChevronLeft, ChevronRight, Monitor, Shield, X } from "lucide-react";
+import {
+  Bell,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronUp,
+  Monitor,
+  Play,
+  Shield,
+  X,
+} from "../Common/FluentIcons";
 import { useSystem } from "../../context/SystemContext";
 import "./calendar.css";
 
@@ -29,6 +39,9 @@ export const CalendarPanel: React.FC = () => {
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
   const [wasOpen, setWasOpen] = useState(isCalendarOpen);
+  const [calendarCollapsed, setCalendarCollapsed] = useState(false);
+  const [focusMinutes, setFocusMinutes] = useState(30);
+  const [focusEndsAt, setFocusEndsAt] = useState<number | null>(null);
 
   // Panel stays mounted while closed: jump back to the current month on open.
   if (isCalendarOpen !== wasOpen) {
@@ -46,7 +59,23 @@ export const CalendarPanel: React.FC = () => {
     return () => window.clearInterval(interval);
   }, []);
 
+  useEffect(() => {
+    if (focusEndsAt === null) return;
+    const remaining = focusEndsAt - Date.now();
+    const timer = window.setTimeout(() => setFocusEndsAt(null), Math.max(0, remaining));
+    return () => window.clearTimeout(timer);
+  }, [focusEndsAt]);
+
   if (!isCalendarOpen) return null;
+
+  // Win11 calendar card header: "4 Aralık Perşembe"
+  const todayLabel = now.toLocaleDateString("tr-TR", {
+    day: "numeric",
+    month: "long",
+    weekday: "long",
+  });
+  const focusRemaining =
+    focusEndsAt === null ? 0 : Math.max(1, Math.round((focusEndsAt - now.getTime()) / 60000));
 
   const year = viewDate.getFullYear();
   const month = viewDate.getMonth();
@@ -83,12 +112,13 @@ export const CalendarPanel: React.FC = () => {
   };
 
   return (
-    <section
-      className="calendar-panel-container glass"
+    <div
+      className="calendar-panel-stack"
       role="dialog"
       aria-label="Bildirimler ve takvim"
       onClick={(event) => event.stopPropagation()}
     >
+    <section className="flyout-card notification-center-card glass" aria-label="Bildirimler">
       <div className="notifications-section">
         <div className="notifications-header">
           <span className="notif-title">
@@ -110,7 +140,7 @@ export const CalendarPanel: React.FC = () => {
         {notifications.length > 0 ? (
           <div className="notifications-list">
             {notifications.map((notification) => (
-              <article className="notif-card glass" key={notification.id}>
+              <article className="notif-card" key={notification.id}>
                 <div className="notif-card-top">
                   <span className="notif-card-icon" aria-hidden>
                     {notification.icon === "shield" ? (
@@ -150,8 +180,23 @@ export const CalendarPanel: React.FC = () => {
         )}
       </div>
 
-      <div className="calendar-panel-separator" />
+    </section>
 
+    <section className="flyout-card calendar-card glass" aria-label="Takvim">
+      <div className="calendar-card-header">
+        <span className="calendar-card-date">{todayLabel}</span>
+        <button
+          type="button"
+          className="calendar-collapse-btn"
+          onClick={() => setCalendarCollapsed((v) => !v)}
+          aria-expanded={!calendarCollapsed}
+          aria-label={calendarCollapsed ? "Takvimi genişlet" : "Takvimi daralt"}
+        >
+          {calendarCollapsed ? <ChevronUp size={16} /> : <ChevronDown size={16} />}
+        </button>
+      </div>
+
+      {!calendarCollapsed && (
       <div className="calendar-section">
         <div className="calendar-month-header">
           <button
@@ -220,7 +265,52 @@ export const CalendarPanel: React.FC = () => {
           ))}
         </div>
       </div>
+      )}
+
+      <div className="focus-footer">
+        {focusEndsAt === null ? (
+          <>
+            <div className="focus-stepper">
+              <button
+                type="button"
+                onClick={() => setFocusMinutes((m) => Math.max(5, m - 5))}
+                aria-label="Odaklanma süresini azalt"
+              >
+                −
+              </button>
+              <span className="focus-minutes">{focusMinutes} dk</span>
+              <button
+                type="button"
+                onClick={() => setFocusMinutes((m) => Math.min(240, m + 5))}
+                aria-label="Odaklanma süresini artır"
+              >
+                +
+              </button>
+            </div>
+            <button
+              type="button"
+              className="focus-start-btn"
+              onClick={() => setFocusEndsAt(Date.now() + focusMinutes * 60000)}
+            >
+              <Play size={14} />
+              <span>Odaklan</span>
+            </button>
+          </>
+        ) : (
+          <>
+            <span className="focus-minutes">Odaklanma: {focusRemaining} dk kaldı</span>
+            <button
+              type="button"
+              className="focus-start-btn"
+              onClick={() => setFocusEndsAt(null)}
+            >
+              <span>Durdur</span>
+            </button>
+          </>
+        )}
+      </div>
     </section>
+    </div>
   );
 };
 

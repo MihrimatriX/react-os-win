@@ -18,6 +18,7 @@ import QuickSettings from "./components/Taskbar/QuickSettings";
 import CalendarPanel from "./components/Taskbar/CalendarPanel";
 import WidgetsPanel from "./components/Taskbar/WidgetsPanel";
 import TaskView from "./components/Taskbar/TaskView";
+import { useMicaSource } from "./hooks/useMicaSource";
 
 const OSContent: React.FC = () => {
   const {
@@ -29,7 +30,9 @@ const OSContent: React.FC = () => {
     setTaskViewOpen,
     closeSystemPanels,
     brightness,
+    wallpaper,
   } = useSystem();
+  useMicaSource(wallpaper);
   const {
     windows,
     activeWindowId,
