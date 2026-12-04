@@ -3,50 +3,115 @@
   flex-direction: column;
   height: 100%;
   width: 100%;
-  background: var(--bg-color-solid);
+  background: var(--app-header-layer);
   position: relative;
   font-family: var(--font-family);
+  color: var(--text-color);
 }
 
+/* Menu bar: Dosya / Düzen / Görünüm */
 .notepad-menu-bar {
-  height: 36px;
-  background: color-mix(in srgb, var(--mica-bg) 90%, transparent);
-  border-bottom: 1px solid var(--border-color);
+  height: 40px;
   display: flex;
   align-items: center;
-  padding: 0 8px;
+  padding: 0 4px;
   gap: 2px;
+  flex-shrink: 0;
 }
 
-[data-theme="dark"] .notepad-menu-bar {
-  background: rgba(255, 255, 255, 0.03);
+.np-menu-root {
+  position: relative;
 }
 
 .menu-bar-btn {
-  background: transparent;
+  height: 32px;
+  padding: 0 10px;
   border: none;
-  font-size: 12.5px;
-  color: var(--text-color);
-  cursor: default;
-  display: flex;
-  align-items: center;
-  padding: 5px 10px;
   border-radius: var(--control-corner-radius);
-  transition: background-color 0.12s ease;
+  background: transparent;
+  color: var(--text-color);
+  font: inherit;
+  font-size: var(--type-body);
+  cursor: default;
 }
 
-.menu-bar-btn:hover {
+.menu-bar-btn:hover,
+.menu-bar-btn.open {
   background: var(--subtle-fill-hover);
 }
 
-.menu-bar-btn:active {
-  background: var(--subtle-fill-pressed);
+.np-menu {
+  position: fixed;
+  z-index: 2000003;
+  font-family: var(--font-family);
+  min-width: 280px;
+  padding: 4px;
+  border-radius: var(--overlay-corner-radius);
+  border: 1px solid var(--border-color);
+  background: var(--acrylic-noise), var(--acrylic-bg);
+  backdrop-filter: blur(30px) saturate(125%);
+  -webkit-backdrop-filter: blur(30px) saturate(125%);
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.26);
+  animation: npMenuIn var(--duration-normal) var(--ease-decelerate);
 }
 
-.notepad-file-title-indicator {
-  margin-left: auto;
-  font-size: 11.5px;
+@keyframes npMenuIn {
+  from { opacity: 0; transform: translateY(-8px); }
+}
+
+.np-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  height: 32px;
+  padding: 0 12px 0 8px;
+  border: 0;
+  border-radius: var(--control-corner-radius);
+  background: transparent;
+  color: var(--text-color);
+  font: inherit;
+  font-size: var(--type-body);
+  text-align: left;
+}
+
+.np-menu-item:hover:not(:disabled) {
+  background: var(--subtle-fill-hover);
+}
+
+.np-menu-item:disabled {
+  opacity: 0.4;
+}
+
+.np-menu-check {
+  display: grid;
+  place-items: center;
+  width: 16px;
+}
+
+.np-menu-label {
+  flex: 1;
+}
+
+.np-menu-shortcut {
   color: var(--text-muted);
+  font-size: var(--type-caption);
+}
+
+.np-menu-sep {
+  height: 1px;
+  margin: 4px -4px;
+  background: var(--border-color);
+}
+
+/* Editor */
+.notepad-editor {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  background: var(--app-content-layer);
+  border-top: 1px solid var(--border-color);
 }
 
 .notepad-textarea {
@@ -56,11 +121,153 @@
   outline: none;
   background: transparent;
   color: var(--text-color);
-  font-family: Consolas, "Courier New", monospace;
-  font-size: 14px;
-  padding: 15px;
+  font-family: Consolas, "Cascadia Mono", "Courier New", monospace;
+  font-size: 14.67px;
+  line-height: 1.4;
+  padding: 8px 12px;
   resize: none;
-  line-height: 1.5;
+  user-select: text;
+}
+
+.notepad-textarea.no-wrap {
+  white-space: pre;
+  overflow-x: auto;
+}
+
+/* Find / Replace flyout */
+.notepad-find {
+  position: absolute;
+  top: 8px;
+  right: 20px;
+  z-index: 5;
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 6px;
+  border-radius: var(--overlay-corner-radius);
+  border: 1px solid var(--border-color);
+  background: var(--acrylic-noise), var(--acrylic-bg);
+  backdrop-filter: blur(30px);
+  -webkit-backdrop-filter: blur(30px);
+  box-shadow: 0 8px 16px rgba(0, 0, 0, 0.2);
+}
+
+.notepad-find-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.notepad-find-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.np-input {
+  width: 220px;
+  height: 32px;
+  padding: 0 10px;
+  border-radius: var(--control-corner-radius);
+  border: 1px solid var(--border-color);
+  border-bottom-color: var(--text-muted);
+  background: var(--subtle-fill);
+  color: var(--text-color);
+  font: inherit;
+  font-size: var(--type-body);
+  outline: none;
+}
+
+.np-input:focus {
+  background: var(--app-content-layer);
+  border-bottom: 2px solid var(--accent-color);
+}
+
+.np-input.not-found {
+  border-bottom: 2px solid #ff99a4;
+}
+
+.np-icon-btn,
+.np-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  min-width: 32px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--control-corner-radius);
+  background: transparent;
+  color: var(--text-color);
+  font: inherit;
+  font-size: var(--type-body);
+}
+
+.np-btn {
+  padding: 0 12px;
+  background: var(--subtle-fill);
+  border: 1px solid var(--border-color);
+}
+
+.np-icon-btn:hover,
+.np-btn:hover {
+  background: var(--subtle-fill-hover);
+}
+
+.np-text-btn {
+  font-size: var(--type-caption);
+  font-weight: 600;
+}
+
+.np-text-btn.on {
+  background: var(--subtle-fill-selected);
+  box-shadow: inset 0 -2px 0 var(--accent-color);
+}
+
+.notepad-find-status {
+  font-size: var(--type-caption);
+  color: var(--text-muted);
+  padding: 0 4px 2px;
+}
+
+/* Status bar */
+.notepad-status {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  flex-shrink: 0;
+  padding: 0 4px;
+  font-size: var(--type-caption);
+  color: var(--text-color);
+  background: var(--app-header-layer);
+  border-top: 1px solid var(--border-color);
+}
+
+.notepad-status > span:not(.sr-only) {
+  padding: 0 12px;
+  white-space: nowrap;
+}
+
+.notepad-status > span + span:not(.spacer):not(.sr-only) {
+  border-left: 1px solid var(--border-color);
+}
+
+.notepad-status .spacer {
+  flex: 1;
+  border: 0 !important;
+}
+
+.notepad-status .spacer + span {
+  border-left: 0 !important;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
 }
 
 /* Save Modal Dialog Overlay */

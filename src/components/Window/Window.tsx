@@ -1,4 +1,5 @@
 import React, { useRef, useState, useEffect } from "react";
+import { TABBED_TITLEBAR_APPS, TitlebarSlotContext } from "./titlebarSlot";
 import { createPortal } from "react-dom";
 import {
   SNAP_LAYOUT_GROUPS,
@@ -29,6 +30,8 @@ interface WindowProps {
 }
 
 export const Window: React.FC<WindowProps> = ({ win, children, offDesktop = false }) => {
+  const hasCaptionTabs = TABBED_TITLEBAR_APPS.has(win.appId);
+  const [titlebarSlot, setTitlebarSlot] = useState<HTMLDivElement | null>(null);
   const {
     activeWindowId,
     closeWindow,
@@ -465,16 +468,20 @@ export const Window: React.FC<WindowProps> = ({ win, children, offDesktop = fals
       {/* Chrome / Terminal own their caption; skip OS titlebar */}
       {win.appId !== "edge" && win.appId !== "cmd" && (
         <div
-          className="window-titlebar"
+          className={`window-titlebar${hasCaptionTabs ? " has-tabs" : ""}`}
           onPointerDown={handleTitlePointerDown}
           onDoubleClick={() => maximizeWindow(win.id)}
         >
-          <div className="titlebar-info">
-            <span className="titlebar-app-icon">
-              <AppWindowIcon appId={win.appId} size={16} />
-            </span>
-            <span className="titlebar-text">{win.title}</span>
-          </div>
+          {hasCaptionTabs ? (
+            <div className="titlebar-tabs" ref={setTitlebarSlot} />
+          ) : (
+            <div className="titlebar-info">
+              <span className="titlebar-app-icon">
+                <AppWindowIcon appId={win.appId} size={16} />
+              </span>
+              <span className="titlebar-text">{win.title}</span>
+            </div>
+          )}
 
           <div
             className="titlebar-controls"
@@ -577,7 +584,9 @@ export const Window: React.FC<WindowProps> = ({ win, children, offDesktop = fals
       >
         {/* Prevent iframe stealing mouse focus during drag/resize */}
         {(isDragging || isResizing) && <div className="iframe-shield" />}
-        {children}
+        <TitlebarSlotContext.Provider value={titlebarSlot}>
+          {children}
+        </TitlebarSlotContext.Provider>
       </div>
       </div>
     </>

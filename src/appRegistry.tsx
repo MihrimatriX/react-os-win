@@ -40,7 +40,7 @@ export const APP_REGISTRY: Record<
 > = {
   explorer: wrapApp(
     () => import("./components/Apps/FileExplorer") as unknown as Promise<{ default: ComponentType<AnyProps> }>,
-    ({ params }) => ({ params }),
+    ({ winId, params }) => ({ winId, params }),
   ),
   notepad: wrapApp(
     () => import("./components/Apps/Notepad") as unknown as Promise<{ default: ComponentType<AnyProps> }>,
