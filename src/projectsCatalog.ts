@@ -13,10 +13,8 @@ export interface ProjectCard {
   source: "bookmark" | "desktop";
   /** Public GitHub repository URL when known. */
   githubUrl?: string;
-  /** Live site screenshot (shot-*.png) or stylized fallback under public/. */
+  /** Screenshot of the site (shot-*.webp) under public/. */
   preview?: string;
-  /** SVG silhouette used when the live screenshot fails to load. */
-  previewFallback?: string;
   /** Special visual treatment (e.g. Photon Engine rainbow + fireworks). */
   specialEffect?: "photon";
 }
@@ -27,21 +25,6 @@ export interface DesktopProjectNode {
   url?: string;
   iconUrl?: string;
 }
-
-/**
- * Repos for custom-domain projects (MihrimatriX on GitHub). Key: siteKey.
- * *.github.io sites need no entry — see githubFromPages.
- */
-export const PROJECT_GITHUB_BY_SITE: Record<string, string> = {
-  "tkm.ahmetfuzunkaya.com":
-    "https://github.com/MihrimatriX/online-tas-kagit-makas",
-  "vid-report.ahmetfuzunkaya.com":
-    "https://github.com/MihrimatriX/video-compression-analyzer",
-  "win11-react.ahmetfuzunkaya.com":
-    "https://github.com/MihrimatriX/react-os-win",
-  "element-api.ahmetfuzunkaya.com":
-    "https://github.com/MihrimatriX/element-api",
-};
 
 /** https://mihrimatrix.github.io/<repo>/ -> https://github.com/MihrimatriX/<repo> */
 const githubFromPages = (pageUrl: string): string | undefined => {
@@ -61,62 +44,41 @@ export const PROJECT_GITHUB_PRIMARY: Record<
   {
     githubUrl: string;
     preview: string;
-    previewFallback: string;
     specialEffect?: "photon";
   }
 > = {
   "mihrimatrix/photon-engine": {
     githubUrl: "https://github.com/MihrimatriX/photon-engine",
-    preview: `${import.meta.env.BASE_URL}icons/projects/shot-photon-engine.png`,
-    previewFallback: `${import.meta.env.BASE_URL}icons/projects/preview-photon-engine.svg`,
+    preview: `${import.meta.env.BASE_URL}icons/projects/shot-photon-engine.webp`,
     specialEffect: "photon",
   },
-};
-
-/** Stylized layout mock thumbnails (gradient + chrome) — capture fallback. Key: siteKey. */
-export const PROJECT_PREVIEW_FALLBACK_BY_SITE: Record<string, string> = {
-  "mihrimatrix.github.io/react-shop": `${import.meta.env.BASE_URL}icons/projects/preview-react-shop.svg`,
-  "mihrimatrix.github.io/awesome-web-components":
-    `${import.meta.env.BASE_URL}icons/projects/preview-aw-component.svg`,
-  "tkm.ahmetfuzunkaya.com": `${import.meta.env.BASE_URL}icons/projects/preview-tkm.svg`,
-  "mihrimatrix.github.io/easy-pomodoro":
-    `${import.meta.env.BASE_URL}icons/projects/preview-easy-pomodoro.svg`,
-  "vid-report.ahmetfuzunkaya.com": `${import.meta.env.BASE_URL}icons/projects/preview-vid-report.svg`,
-  "muratyelol.com": `${import.meta.env.BASE_URL}icons/projects/preview-muratyelol.svg`,
-  "ecrinsuaritma.com": `${import.meta.env.BASE_URL}icons/projects/preview-ecrinsuaritma.svg`,
-  "win11-react.ahmetfuzunkaya.com":
-    `${import.meta.env.BASE_URL}icons/projects/preview-react-os-win.svg`,
-  "element-api.ahmetfuzunkaya.com":
-    `${import.meta.env.BASE_URL}icons/projects/preview-element-api.svg`,
-  "mihrimatrix.github.io/react-spider-solitaire":
-    `${import.meta.env.BASE_URL}icons/projects/preview-spider-solitaire.svg`,
-  "mihrimatrix.github.io/react-rick-and-morty":
-    `${import.meta.env.BASE_URL}icons/projects/preview-rick-morty.svg`,
-  "mihrimatrix.github.io/film-review-movie":
-    `${import.meta.env.BASE_URL}icons/projects/preview-filmrev-movie.svg`,
+  "mihrimatrix/online-tas-kagit-makas": {
+    githubUrl: "https://github.com/MihrimatriX/online-tas-kagit-makas",
+    preview: `${import.meta.env.BASE_URL}icons/projects/shot-tkm.webp`,
+  },
 };
 
 /** Real Playwright screenshots of live sites (preferred card previews). Key: siteKey. */
 export const PROJECT_PREVIEW_BY_SITE: Record<string, string> = {
-  "mihrimatrix.github.io/react-shop": `${import.meta.env.BASE_URL}icons/projects/shot-react-shop.png`,
+  "mihrimatrix.github.io/react-shop": `${import.meta.env.BASE_URL}icons/projects/shot-react-shop.webp`,
   "mihrimatrix.github.io/awesome-web-components":
-    `${import.meta.env.BASE_URL}icons/projects/shot-aw-component.png`,
-  "tkm.ahmetfuzunkaya.com": `${import.meta.env.BASE_URL}icons/projects/shot-tkm.png`,
+    `${import.meta.env.BASE_URL}icons/projects/shot-aw-component.webp`,
   "mihrimatrix.github.io/easy-pomodoro":
-    `${import.meta.env.BASE_URL}icons/projects/shot-easy-pomodoro.png`,
-  "vid-report.ahmetfuzunkaya.com": `${import.meta.env.BASE_URL}icons/projects/shot-vid-report.png`,
-  "muratyelol.com": `${import.meta.env.BASE_URL}icons/projects/shot-muratyelol.png`,
-  "ecrinsuaritma.com": `${import.meta.env.BASE_URL}icons/projects/shot-ecrinsuaritma.png`,
-  "win11-react.ahmetfuzunkaya.com":
-    `${import.meta.env.BASE_URL}icons/projects/shot-react-os-win.png`,
-  "element-api.ahmetfuzunkaya.com":
-    `${import.meta.env.BASE_URL}icons/projects/shot-element-api.png`,
+    `${import.meta.env.BASE_URL}icons/projects/shot-easy-pomodoro.webp`,
+  "mihrimatrix.github.io/video-compression-analyzer":
+    `${import.meta.env.BASE_URL}icons/projects/shot-vid-report.webp`,
+  "muratyelol.com": `${import.meta.env.BASE_URL}icons/projects/shot-muratyelol.webp`,
+  "ecrinsuaritma.com": `${import.meta.env.BASE_URL}icons/projects/shot-ecrinsuaritma.webp`,
+  "mihrimatrix.github.io/react-os-win":
+    `${import.meta.env.BASE_URL}icons/projects/shot-react-os-win.webp`,
+  "mihrimatrix.github.io/element-api":
+    `${import.meta.env.BASE_URL}icons/projects/shot-element-api.webp`,
   "mihrimatrix.github.io/react-spider-solitaire":
-    `${import.meta.env.BASE_URL}icons/projects/shot-spider-solitaire.png`,
+    `${import.meta.env.BASE_URL}icons/projects/shot-spider-solitaire.webp`,
   "mihrimatrix.github.io/react-rick-and-morty":
-    `${import.meta.env.BASE_URL}icons/projects/shot-rick-morty.png`,
+    `${import.meta.env.BASE_URL}icons/projects/shot-rick-morty.webp`,
   "mihrimatrix.github.io/film-review-movie":
-    `${import.meta.env.BASE_URL}icons/projects/shot-filmrev-movie.png`,
+    `${import.meta.env.BASE_URL}icons/projects/shot-filmrev-movie.webp`,
   ...Object.fromEntries(
     [
       "xp-clone-react",
@@ -141,7 +103,7 @@ export const PROJECT_PREVIEW_BY_SITE: Record<string, string> = {
       "projects",
     ].map((repo) => [
       `mihrimatrix.github.io/${repo}`,
-      `${import.meta.env.BASE_URL}icons/projects/shot-${repo}.png`,
+      `${import.meta.env.BASE_URL}icons/projects/shot-${repo}.webp`,
     ]),
   ),
 };
@@ -159,7 +121,7 @@ const hostLabel = (url: string) => {
 const enrich = (
   card: Omit<
     ProjectCard,
-    "githubUrl" | "preview" | "previewFallback" | "specialEffect"
+    "githubUrl" | "preview" | "specialEffect"
   >,
 ): ProjectCard => {
   const site = siteKey(card.url);
@@ -167,13 +129,8 @@ const enrich = (
   const primary = repo ? PROJECT_GITHUB_PRIMARY[repo] : undefined;
   return {
     ...card,
-    githubUrl:
-      PROJECT_GITHUB_BY_SITE[site] ??
-      githubFromPages(card.url) ??
-      primary?.githubUrl,
+    githubUrl: githubFromPages(card.url) ?? primary?.githubUrl,
     preview: PROJECT_PREVIEW_BY_SITE[site] ?? primary?.preview,
-    previewFallback:
-      PROJECT_PREVIEW_FALLBACK_BY_SITE[site] ?? primary?.previewFallback,
     specialEffect: primary?.specialEffect,
   };
 };

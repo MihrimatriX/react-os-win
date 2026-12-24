@@ -168,6 +168,16 @@ select {
   outline-offset: 2px;
 }
 
+/* Night light: warm tint over everything, takes no input */
+.night-light-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1999999;
+  pointer-events: none;
+  background: rgba(255, 140, 40, 0.22);
+  mix-blend-mode: multiply;
+}
+
 .screen-brightness-overlay {
   position: fixed;
   inset: 0;
@@ -181,7 +191,6 @@ select {
 .glass {
   background: var(--acrylic-noise), var(--acrylic-bg);
   backdrop-filter: var(--acrylic-blur);
-  -webkit-backdrop-filter: var(--acrylic-blur);
   border: 1px solid var(--glass-border);
   box-shadow: var(--flyout-shadow);
 }
@@ -189,7 +198,6 @@ select {
 .mica {
   background: var(--mica-bg);
   backdrop-filter: var(--mica-blur);
-  -webkit-backdrop-filter: var(--mica-blur);
   border: 1px solid var(--glass-border);
 }
 
@@ -411,15 +419,4 @@ select {
   color: var(--text-color);
   opacity: 0.75;
   font-size: 13px;
-}
-
-/* Night light (Quick Settings): warm overlay above everything, no input */
-html[data-night-light] body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 2000001;
-  pointer-events: none;
-  background: rgba(255, 140, 40, 0.16);
-  mix-blend-mode: multiply;
 }

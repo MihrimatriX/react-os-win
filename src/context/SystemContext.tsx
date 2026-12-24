@@ -3,9 +3,12 @@ import React, {
   useCallback,
   useContext,
   useMemo,
+  useRef,
   useState,
   useEffect,
 } from "react";
+import { dropCloseGuards, hasUnsavedWork } from "../closeGuards";
+import { osConfirm } from "../dialogs";
 import { DEFAULT_INSTALLED_APP_IDS } from "../appCatalog";
 import { resolveInitialWallpaper } from "../wallpapers";
 import { DEFAULT_ACCENT, applyAccent, isHexColor } from "../accent";
@@ -29,8 +32,12 @@ export interface SystemContextType {
   setWifi: (val: boolean) => void;
   bluetooth: boolean;
   setBluetooth: (val: boolean) => void;
+  /** False with Wi-Fi off or in airplane mode: web content cannot load. */
+  isOnline: boolean;
   volume: number;
   setVolume: (val: number) => void;
+  /** Mutes, or returns to the volume from before muting. */
+  toggleMute: () => void;
   brightness: number;
   setBrightness: (val: number) => void;
   isStartOpen: boolean;
@@ -46,6 +53,8 @@ export interface SystemContextType {
   closeSystemPanels: () => void;
   restartSystem: () => void;
   lockSystem: () => void;
+  /** Login screen shown over a running session (Kilitle), not at boot. */
+  isLocked: boolean;
   shutdownSystem: () => void;
   isShutdown: boolean;
   installedAppIds: string[];
@@ -85,6 +94,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({
   });
 
   const [isShutdown, setIsShutdown] = useState<boolean>(false);
+  const [isLocked, setIsLocked] = useState<boolean>(false);
 
   const [theme, setThemeState] = useState<Theme>(() => {
     const saved = localStorage.getItem("win11_theme");
@@ -124,7 +134,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({
   });
 
   const [brightness, setBrightnessState] = useState<number>(() => {
-    return readStoredNumber("win11_brightness", 90, 10);
+    return readStoredNumber("win11_brightness", 100, 10);
   });
 
   const [airplaneMode, setAirplaneModeState] = useState(
@@ -209,7 +219,11 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({
     const clamped = Math.min(100, Math.max(0, val));
     setVolumeState(clamped);
     localStorage.setItem("win11_volume", clamped.toString());
+    if (clamped > 0) localStorage.setItem("win11_volume_before_mute", clamped.toString());
   };
+
+  const toggleMute = () =>
+    setVolume(volume > 0 ? 0 : readStoredNumber("win11_volume_before_mute", 80, 1));
 
   const setBrightness = (val: number) => {
     const clamped = Math.min(100, Math.max(10, val));
@@ -227,12 +241,14 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({
     if (val) setAirplaneModeState(false);
   };
 
+  // Leaving airplane mode brings back the radios that were on before it.
+  const radiosBeforeAirplane = useRef({ wifi: true, bluetooth: true });
   const setAirplaneMode = (val: boolean) => {
+    if (val === airplaneMode) return;
     setAirplaneModeState(val);
-    if (val) {
-      setWifiState(false);
-      setBluetoothState(false);
-    }
+    if (val) radiosBeforeAirplane.current = { wifi, bluetooth };
+    setWifiState(val ? false : radiosBeforeAirplane.current.wifi);
+    setBluetoothState(val ? false : radiosBeforeAirplane.current.bluetooth);
   };
 
   const setEnergySaver = (val: boolean) => setEnergySaverState(val);
@@ -276,29 +292,65 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({
     setBootStageState(stage);
     if (stage === "desktop") {
       setIsShutdown(false);
+      setIsLocked(false);
     }
   }, []);
 
-  const restartSystem = () => {
+  /** Windows' "this app is preventing you from…" question. */
+  const mayEndSession = async (action: string) => {
+    if (hasUnsavedWork()) {
+      const agreed = await osConfirm({
+        title: "Kaydedilmemiş çalışmalarınız var",
+        body: `Açık uygulamalarda kaydedilmemiş değişiklikler var. Devam ederseniz bunlar kaybolur.`,
+        confirmLabel: `Yine de ${action}`,
+      });
+      if (!agreed) return false;
+    }
+    dropCloseGuards();
+    return true;
+  };
+
+  const restartSystem = async () => {
     closeSystemPanels();
+    if (!(await mayEndSession("yeniden başlat"))) return;
     setIsShutdown(false);
+    setIsLocked(false);
     setBootStageState("bios");
   };
 
   const lockSystem = () => {
     closeSystemPanels();
     setIsShutdown(false);
+    setIsLocked(true);
     setBootStageState("login");
   };
 
-  const shutdownSystem = () => {
+  const shutdownSystem = async () => {
     closeSystemPanels();
+    if (!(await mayEndSession("kapat"))) return;
     setIsShutdown(true);
     // Brief black screen, then leave the sim
     window.setTimeout(() => {
       window.location.href = "https://ahmetfuzunkaya.com";
     }, 1400);
   };
+
+  // Closing or reloading the tab with unsaved work asks first.
+  useEffect(() => {
+    const onBeforeUnload = (event: BeforeUnloadEvent) => {
+      if (hasUnsavedWork()) event.preventDefault();
+    };
+    // Coming Back from the shut-down page may revive a frozen "kapatılıyor" screen.
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pageshow", onPageShow);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pageshow", onPageShow);
+    };
+  }, []);
 
   const [desktopAutoAlign, setDesktopAutoAlignState] = useState<boolean>(() => {
     const saved = localStorage.getItem("win11_desktop_layout");
@@ -406,8 +458,10 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({
         setWifi,
         bluetooth,
         setBluetooth,
+        isOnline: wifi && !airplaneMode,
         volume,
         setVolume,
+        toggleMute,
         brightness,
         setBrightness,
         isStartOpen,
@@ -419,6 +473,7 @@ export const SystemProvider: React.FC<{ children: React.ReactNode }> = ({
         closeSystemPanels,
         restartSystem,
         lockSystem,
+        isLocked,
         shutdownSystem,
         isShutdown,
         installedAppIds,

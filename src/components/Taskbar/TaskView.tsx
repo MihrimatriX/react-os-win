@@ -45,6 +45,16 @@ export const TaskView: React.FC = () => {
   // list: removing the drag source from the DOM cancels the drag.
   const [dragging, setDragging] = useState(false);
 
+  // Esc and the taskbar close the view from outside, so start clean each time.
+  const [wasOpen, setWasOpen] = useState(isTaskViewOpen);
+  if (wasOpen !== isTaskViewOpen) {
+    setWasOpen(isTaskViewOpen);
+    setPreviewDesktopId(null);
+    setRenamingId(null);
+    setDropTargetId(null);
+    setDragging(false);
+  }
+
   useEffect(() => {
     if (!isTaskViewOpen) return;
     rootRef.current?.focus();
@@ -52,11 +62,7 @@ export const TaskView: React.FC = () => {
 
   if (!isTaskViewOpen) return null;
 
-  const close = () => {
-    setPreviewDesktopId(null);
-    setRenamingId(null);
-    setTaskViewOpen(false);
-  };
+  const close = () => setTaskViewOpen(false);
 
   const shownDesktopId = previewDesktopId ?? currentDesktopId;
   const shownWindows = allWindows
@@ -114,6 +120,8 @@ export const TaskView: React.FC = () => {
               }}
               onClick={() => openWindow(win)}
               onKeyDown={(event) => {
+                // The close button inside handles its own keys.
+                if (event.target !== event.currentTarget) return;
                 if (event.key === "Enter" || event.key === " ") {
                   event.preventDefault();
                   openWindow(win);
@@ -170,6 +178,8 @@ export const TaskView: React.FC = () => {
             onDrop={(event) => {
               event.preventDefault();
               setDropTargetId(null);
+              // The dragged card leaves the DOM on drop, so its dragend never fires.
+              setDragging(false);
               const windowId = event.dataTransfer.getData(DRAG_TYPE);
               if (windowId) moveWindowToDesktop(windowId, desk.id);
             }}

@@ -35,16 +35,26 @@ export const findMatch = (
   return index < 0 ? null : { start: index, end: index + query.length };
 };
 
-const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** Whether two strings are the same match for the find box. */
+export const isMatch = (text: string, query: string, matchCase: boolean) =>
+  fold(text, matchCase) === fold(query, matchCase);
 
 export const replaceAll = (
   text: string,
   query: string,
   replacement: string,
   matchCase: boolean,
-) => {
-  if (!query) return text;
-  const pattern = new RegExp(escapeRegExp(query), matchCase ? "g" : "gi");
-  // Function form: "$&" etc. in the replacement are literal text.
-  return text.replace(pattern, () => replacement);
+): { text: string; count: number } => {
+  if (!query) return { text, count: 0 };
+  const haystack = fold(text, matchCase);
+  const needle = fold(query, matchCase);
+  let result = "";
+  let from = 0;
+  let count = 0;
+  for (let at = haystack.indexOf(needle); at >= 0; at = haystack.indexOf(needle, from)) {
+    result += text.slice(from, at) + replacement;
+    from = at + query.length;
+    count += 1;
+  }
+  return { text: result + text.slice(from), count };
 };

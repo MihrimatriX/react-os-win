@@ -1,31 +1,46 @@
-import React, { useState, useEffect, useCallback } from "react";
-import { useFS } from "../../context/FSContext";
-import {
-  Folder,
-  Plus,
-  Play,
-  Save,
-  X,
-  Settings,
-  Files,
-  Search,
-  GitBranch,
-  Bug,
-  Puzzle,
-  FileCode,
-  AlertCircle,
-} from "../Common/FluentIcons";
-import "./vscode.css";
+import React, { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useFS, type VFSNode } from "../../context/FSContext";
+import { useWindow } from "../../context/WindowContext";
+import { useCloseGuard } from "../../closeGuards";
+import { osAskSave, osConfirm } from "../../dialogs";
 import { userPath } from "../../osUser";
+import { osSaveAs } from "../../saveAs";
+import { foldForSearch } from "../../turkish";
+import { fileAppId } from "../Desktop/openNode";
+import {
+  AlertCircle,
+  ChevronDown,
+  ChevronRight,
+  FileCode,
+  Files,
+  Folder,
+  Play,
+  Plus,
+  Save,
+  Search,
+  X,
+} from "../Common/FluentIcons";
+import { MenuBar, type MenuDef } from "./notepad/MenuBar";
+import { caretPosition } from "./notepad/textSearch";
+import { useWindowShortcuts } from "./useWindowShortcuts";
+import { buildPreview } from "./vscodePreview";
+import "./notepad.css";
+import "./vscode.css";
+
+const APP_NAME = "Visual Studio Code";
+/** Must match the line-height in vscode.css. */
+const LINE_HEIGHT = 20;
+
+const WORKSPACE = [
+  { name: "Masaüstü", path: userPath("Desktop") },
+  { name: "Belgeler", path: userPath("Documents") },
+];
 
 const fileColor = (name: string) => {
   if (/\.html?$/i.test(name)) return "#e37933";
-  if (/\.css$/i.test(name)) return "#519aba";
-  if (/\.jsx?$/i.test(name)) return "#cbcb41";
-  if (/\.tsx?$/i.test(name)) return "#519aba";
-  if (/\.json$/i.test(name)) return "#cbcb41";
-  if (/\.md$/i.test(name)) return "#519aba";
-  return "#cccccc";
+  if (/\.(css|tsx?|md)$/i.test(name)) return "#519aba";
+  if (/\.(jsx?|json)$/i.test(name)) return "#b89b00";
+  return undefined;
 };
 
 const langLabel = (name: string) => {
@@ -35,16 +50,23 @@ const langLabel = (name: string) => {
   if (/\.tsx?$/i.test(name)) return "TypeScript";
   if (/\.json$/i.test(name)) return "JSON";
   if (/\.md$/i.test(name)) return "Markdown";
-  return "Plain Text";
+  return "Düz Metin";
 };
 
 interface VSCodeTab {
+  /** Stays the same when the file is saved under another name. */
+  id: number;
   fileName: string;
   filePath: string[];
-  content: string;
+  /** The stored text the draft started from; tells whether another app changed it. */
+  base: string;
+  /** Unsaved text; null while the tab simply shows the stored file. */
+  draft: string | null;
+  caret: { line: number; column: number };
 }
 
 interface VSCodeProps {
+  winId: string;
   params?: {
     fileName?: string;
     content?: string;
@@ -52,409 +74,690 @@ interface VSCodeProps {
   };
 }
 
-export const VSCodeApp: React.FC<VSCodeProps> = ({ params }) => {
-  const { createFile, createUniqueFile, updateFileContent, getNodeByPath } =
-    useFS();
+const fileKey = (filePath: string[], fileName: string) => JSON.stringify([...filePath, fileName]);
+const shows = (tab: VSCodeTab, filePath: string[], fileName: string) =>
+  fileKey(tab.filePath, tab.fileName) === fileKey(filePath, fileName);
 
-  // Active Workspace Folders
-  const workspaceFolders = [
-    { name: "Masaüstü", path: userPath("Desktop") },
-    { name: "Belgeler", path: userPath("Documents") },
-  ];
+let lastTabId = 0;
+const makeTab = (filePath: string[], fileName: string, base: string): VSCodeTab => ({
+  id: ++lastTabId,
+  fileName,
+  filePath,
+  base,
+  draft: null,
+  caret: { line: 1, column: 1 },
+});
 
-  const [openTabs, setOpenTabs] = useState<VSCodeTab[]>([]);
-  const [activeTabIndex, setActiveTabIndex] = useState<number>(-1);
-  const [previewSrc, setPreviewSrc] = useState<string | null>(null);
+interface CodeEditorProps {
+  fileName: string;
+  value: string;
+  hidden: boolean;
+  isWindowActive: boolean;
+  /** Line to select, from a search result; a new object selects again. */
+  reveal: { line: number } | null;
+  onChange: (text: string) => void;
+  onCaret: (caret: VSCodeTab["caret"]) => void;
+}
 
-  const handleOpenFile = useCallback(
-    (fileName: string, filePath: string[]) => {
-      const node = getNodeByPath([...filePath, fileName]);
-      if (!node) return;
+const CodeEditor: React.FC<CodeEditorProps> = ({
+  fileName,
+  value,
+  hidden,
+  isWindowActive,
+  reveal,
+  onChange,
+  onCaret,
+}) => {
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const gutterRef = useRef<HTMLPreElement>(null);
 
-      setOpenTabs((prev) => {
-        const existingIndex = prev.findIndex(
-          (t) =>
-            t.fileName === fileName &&
-            JSON.stringify(t.filePath) === JSON.stringify(filePath),
-        );
+  const reportCaret = () => {
+    const text = textRef.current;
+    if (text) onCaret(caretPosition(text.value, text.selectionEnd));
+  };
 
-        if (existingIndex > -1) {
-          setActiveTabIndex(existingIndex);
-          return prev;
-        } else {
-          const newTab: VSCodeTab = {
-            fileName,
-            filePath,
-            content: node.content || "",
-          };
-          const nextTabs = [...prev, newTab];
-          setActiveTabIndex(nextTabs.length - 1);
-          return nextTabs;
-        }
-      });
-    },
-    [getNodeByPath, setActiveTabIndex],
-  );
-
-  // If launched with params (e.g. double clicked file)
+  const focusEditor = useEffectEvent(() => {
+    if (isWindowActive) textRef.current?.focus({ preventScroll: true });
+  });
   useEffect(() => {
-    if (params?.fileName && params.filePath) {
-      const { fileName, filePath } = params;
-      const timer = setTimeout(() => {
-        handleOpenFile(fileName, filePath);
-      }, 0);
-      return () => clearTimeout(timer);
-    }
-  }, [params, handleOpenFile]);
+    if (!hidden) focusEditor();
+  }, [hidden]);
 
-  // Read folder children helper
-  const getFolderFiles = (path: string[]) => {
-    const node = getNodeByPath(path);
-    if (node && node.children) {
-      return Object.values(node.children).filter((n) => n.type === "file");
-    }
-    return [];
-  };
-
-  const handleCreateFile = (folderPath: string[]) => {
-    const name = prompt(
-      "Yeni Dosya Adı (uzantısıyla birlikte girin. örn: index.html):",
-      "sayfa.html",
-    );
-    if (!name || !name.trim()) return;
-
-    const finalName = createUniqueFile(
-      folderPath,
-      name.trim(),
-      "<!-- Yeni kod dosyası -->\n",
-    );
-
-    // Auto-open newly created file
-    setTimeout(() => {
-      handleOpenFile(finalName, folderPath);
-    }, 100);
-  };
-
-  const handleSaveFile = () => {
-    if (activeTabIndex === -1) return;
-    const tab = openTabs[activeTabIndex];
-    const node = getNodeByPath([...tab.filePath, tab.fileName]);
-    if (node?.type === "file") {
-      updateFileContent(tab.filePath, tab.fileName, tab.content);
-    } else if (!node && getNodeByPath(tab.filePath)?.type === "dir") {
-      // File was deleted/renamed meanwhile: write it back, like VS Code does.
-      createFile(tab.filePath, tab.fileName, tab.content);
-    } else {
-      alert(`"${tab.fileName}" kaydedilemedi: hedef konum artık geçerli değil.`);
-      return;
-    }
-    alert(`"${tab.fileName}" başarıyla kaydedildi!`);
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
-      e.preventDefault();
-      handleSaveFile();
-    } else if (e.key === "F5") {
-      e.preventDefault();
-      handleRunCode();
-    }
-  };
-
-  const handleCloseTab = (index: number, e: React.MouseEvent) => {
-    e.stopPropagation();
-    const nextTabs = openTabs.filter((_, idx) => idx !== index);
-    setOpenTabs(nextTabs);
-
-    if (nextTabs.length === 0) {
-      setActiveTabIndex(-1);
-      setPreviewSrc(null);
-    } else if (index < activeTabIndex || activeTabIndex >= nextTabs.length) {
-      // Closing a tab left of the active one shifts it down by one.
-      setActiveTabIndex(activeTabIndex - 1);
-    }
-  };
-
-  const updateActiveContent = (text: string) => {
-    if (activeTabIndex === -1) return;
-    setOpenTabs((prev) =>
-      prev.map((t, idx) =>
-        idx === activeTabIndex ? { ...t, content: text } : t,
-      ),
-    );
-  };
-
-  // Compile and Run Code inside iframe
-  const handleRunCode = () => {
-    if (activeTabIndex === -1) return;
-    const tab = openTabs[activeTabIndex];
-    let srcDoc: string;
-
-    if (tab.fileName.endsWith(".html")) {
-      srcDoc = tab.content;
-    } else if (tab.fileName.endsWith(".css")) {
-      srcDoc = `<html><head><style>${tab.content}</style></head><body><h1>CSS Önizleme Modu</h1><p>CSS kuralları yüklendi.</p></body></html>`;
-    } else if (tab.fileName.endsWith(".js")) {
-      srcDoc = `<html><body><h3>JS Konsol Önizleme</h3><div id="console-log"></div><script>
-        const oldLog = console.log;
-        const logBox = document.getElementById("console-log");
-        console.log = function(...args) {
-          logBox.innerHTML += args.join(' ') + '<br/>';
-          oldLog(...args);
-        };
-        try {
-          ${tab.content}
-        } catch(e) {
-          logBox.innerHTML += '<span style="color:red">Hata: ' + e.message + '</span>';
-        }
-      </script></body></html>`;
-    } else {
-      // For standard txt / markdown files
-      srcDoc = `<html><body style="font-family:sans-serif; padding: 20px;"><pre>${escapeHTML(tab.content)}</pre></body></html>`;
-    }
-
-    setPreviewSrc(srcDoc);
-  };
-
-  const escapeHTML = (text: string) => {
-    return text
-      .replace(/&/g, "&amp;")
-      .replace(/</g, "&lt;")
-      .replace(/>/g, "&gt;");
-  };
-
-  const activeTab = activeTabIndex > -1 ? openTabs[activeTabIndex] : null;
-
-  // Generate line numbers
-  const getLineNumbers = () => {
-    if (!activeTab) return "";
-    const lineCount = activeTab.content.split("\n").length;
-    return Array.from({ length: lineCount }, (_, i) => i + 1).join("\n");
-  };
+  const showLine = useEffectEvent((line: number) => {
+    const text = textRef.current;
+    if (!text) return;
+    const lines = text.value.split("\n");
+    const start = lines.slice(0, line - 1).reduce((sum, item) => sum + item.length + 1, 0);
+    text.focus({ preventScroll: true });
+    text.setSelectionRange(start, start + (lines[line - 1]?.length ?? 0));
+    text.scrollTop = Math.max(0, (line - 4) * LINE_HEIGHT);
+    reportCaret();
+  });
+  useEffect(() => {
+    if (reveal) showLine(reveal.line);
+  }, [reveal]);
 
   return (
-    <div className="vscode-container" onKeyDown={handleKeyDown}>
+    <div className="vscode-text-pane" hidden={hidden}>
+      <pre className="vscode-line-numbers" ref={gutterRef} aria-hidden="true">
+        {Array.from({ length: value.split("\n").length }, (_, index) => index + 1).join("\n")}
+      </pre>
+      <textarea
+        ref={textRef}
+        className="vscode-textarea"
+        value={value}
+        wrap="off"
+        spellCheck={false}
+        aria-label={`${fileName} içeriği`}
+        onScroll={(event) => {
+          if (gutterRef.current) gutterRef.current.scrollTop = event.currentTarget.scrollTop;
+        }}
+        onChange={(event) => {
+          onChange(event.target.value);
+          reportCaret();
+        }}
+        onSelect={reportCaret}
+        onKeyUp={reportCaret}
+        onClick={reportCaret}
+        onKeyDown={(event) => {
+          // Tab indents; Shift+Tab still leaves the editor by keyboard.
+          if (event.key !== "Tab" || event.shiftKey || event.ctrlKey || event.altKey) return;
+          event.preventDefault();
+          document.execCommand("insertText", false, "  ");
+        }}
+      />
+    </div>
+  );
+};
+
+export const VSCodeApp: React.FC<VSCodeProps> = ({ winId, params }) => {
+  const { createFile, updateFileContent, getNodeByPath } = useFS();
+  const { activeWindowId, openApp, closeWindow } = useWindow();
+
+  const [tabs, setTabs] = useState<VSCodeTab[]>(() => {
+    if (!params?.fileName || !params.filePath) return [];
+    const node = getNodeByPath([...params.filePath, params.fileName]);
+    return node?.type === "file"
+      ? [makeTab(params.filePath, params.fileName, node.content ?? "")]
+      : [];
+  });
+  const [activeId, setActiveId] = useState<number | null>(() => tabs[0]?.id ?? null);
+  const [sidePanel, setSidePanel] = useState<"explorer" | "search" | null>("explorer");
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+  const [query, setQuery] = useState("");
+  const [reveal, setReveal] = useState<{ id: number; line: number } | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(true);
+  const [preview, setPreview] = useState<{ doc: string; run: number } | null>(null);
+
+  const activeTab = tabs.find((tab) => tab.id === activeId) ?? null;
+
+  const storedText = (tab: VSCodeTab): string | null => {
+    const node = getNodeByPath([...tab.filePath, tab.fileName]);
+    return node?.type === "file" ? (node.content ?? "") : null;
+  };
+  // A tab without edits follows the file, as VS Code reloads clean files.
+  const textOf = (tab: VSCodeTab) => tab.draft ?? storedText(tab) ?? tab.base;
+  const isDirty = (tab: VSCodeTab) => tab.draft !== null;
+
+  const patchTab = (id: number, patch: (tab: VSCodeTab) => Partial<VSCodeTab>) =>
+    setTabs((prev) => prev.map((tab) => (tab.id === id ? { ...tab, ...patch(tab) } : tab)));
+
+  const editTab = (id: number, text: string) =>
+    patchTab(id, (tab) => {
+      const base = tab.draft === null ? textOf(tab) : tab.base;
+      return { base, draft: text === base ? null : text };
+    });
+
+  // ── Files ───────────────────────────────────────────────────────────────
+  const filesIn = (path: string[]): VFSNode[] =>
+    Object.values(getNodeByPath(path)?.children ?? {})
+      .filter((node) => node.type === "file" && fileAppId(node.name) !== "imageviewer")
+      .sort((a, b) => a.name.localeCompare(b.name, "tr"));
+
+  const openFile = (filePath: string[], fileName: string, line?: number) => {
+    let tab = tabs.find((item) => shows(item, filePath, fileName));
+    if (!tab) {
+      const node = getNodeByPath([...filePath, fileName]);
+      if (node?.type !== "file") return;
+      const opened = makeTab(filePath, fileName, node.content ?? "");
+      setTabs((prev) => [...prev, opened]);
+      tab = opened;
+    }
+    setActiveId(tab.id);
+    if (line !== undefined) setReveal({ id: tab.id, line });
+  };
+
+  /** Asks where to store a text; resolves with the tab that now shows it. */
+  const storeAs = async (title: string, name: string, folder: string[], text: (name: string) => string) => {
+    const target = await osSaveAs({ title, name, folder, extension: ".txt", getNodeByPath });
+    if (!target) return null;
+    const content = text(target.name);
+    if (target.exists) updateFileContent(target.path, target.name, content);
+    else createFile(target.path, target.name, content);
+    return makeTab(target.path, target.name, content);
+  };
+
+  const newFile = async (folder: string[]) => {
+    const tab = await storeAs("Yeni dosya", "sayfa.html", folder, (name) =>
+      /\.html?$/i.test(name) ? "<!-- Yeni kod dosyası -->\n" : "",
+    );
+    if (!tab) return;
+    setTabs((prev) => [...prev.filter((item) => !shows(item, tab.filePath, tab.fileName)), tab]);
+    setActiveId(tab.id);
+  };
+
+  const saveTabAs = async (tab: VSCodeTab): Promise<boolean> => {
+    const saved = await storeAs("Farklı kaydet", tab.fileName, tab.filePath, () => textOf(tab));
+    if (!saved) return false;
+    setTabs((prev) =>
+      prev
+        .filter((item) => item.id === tab.id || !shows(item, saved.filePath, saved.fileName))
+        .map((item) => (item.id === tab.id ? { ...saved, id: tab.id, caret: item.caret } : item)),
+    );
+    setActiveId(tab.id);
+    return true;
+  };
+
+  /** Resolves true once the text is stored. */
+  const saveTab = async (tab: VSCodeTab): Promise<boolean> => {
+    const text = textOf(tab);
+    const stored = storedText(tab);
+    if (stored !== null) {
+      if (!isDirty(tab)) return true;
+      if (stored !== tab.base && stored !== text) {
+        const overwrite = await osConfirm({
+          title: `"${tab.fileName}" başka bir uygulamada değiştirildi`,
+          body: "Kaydederseniz oradaki değişiklikler kaybolur. Dosyanın üzerine yazılsın mı?",
+          confirmLabel: "Üzerine yaz",
+        });
+        if (!overwrite) return false;
+      }
+      updateFileContent(tab.filePath, tab.fileName, text);
+    } else {
+      // Its folder is gone or the name now belongs to something else.
+      const isTaken = getNodeByPath([...tab.filePath, tab.fileName]) !== null;
+      if (isTaken || getNodeByPath(tab.filePath)?.type !== "dir") return saveTabAs(tab);
+      const recreate = await osConfirm({
+        title: `"${tab.fileName}" silinmiş veya taşınmış`,
+        body: "Dosya aynı konumda yeniden oluşturulsun mu?",
+        confirmLabel: "Yeniden oluştur",
+      });
+      if (!recreate) return false;
+      createFile(tab.filePath, tab.fileName, text);
+    }
+    patchTab(tab.id, () => ({ base: text, draft: null }));
+    return true;
+  };
+
+  /** Asks about unsaved text; resolves true when the tab may go. */
+  const mayDrop = async (tab: VSCodeTab): Promise<boolean> => {
+    if (!isDirty(tab)) return true;
+    setActiveId(tab.id);
+    const answer = await osAskSave(APP_NAME, tab.fileName);
+    return answer === "save" ? saveTab(tab) : answer === "discard";
+  };
+
+  const closeTab = async (id: number) => {
+    const index = tabs.findIndex((tab) => tab.id === id);
+    if (index < 0) return;
+    // Asking about unsaved text brings its tab to the front.
+    const wasShown = id === activeId || isDirty(tabs[index]);
+    if (!(await mayDrop(tabs[index]))) return;
+    const rest = tabs.filter((tab) => tab.id !== id);
+    setTabs((prev) => prev.filter((tab) => tab.id !== id));
+    if (wasShown) setActiveId(rest[Math.min(index, rest.length - 1)]?.id ?? null);
+    if (rest.length === 0) setPreview(null);
+  };
+
+  const saveAll = async () => {
+    for (const tab of tabs.filter(isDirty)) {
+      if (!(await saveTab(tab))) return;
+    }
+  };
+
+  useCloseGuard(winId, {
+    isDirty: () => tabs.some(isDirty),
+    confirmClose: async () => {
+      for (const tab of tabs) {
+        if (!(await mayDrop(tab))) return false;
+      }
+      return true;
+    },
+  });
+
+  // ── Commands ────────────────────────────────────────────────────────────
+  const runCode = () => {
+    if (!activeTab) return;
+    const doc = buildPreview(activeTab.fileName, textOf(activeTab));
+    setPreview((prev) => ({ doc, run: (prev?.run ?? 0) + 1 }));
+    setPreviewOpen(true);
+  };
+
+  const withEditor = (command: (editor: HTMLTextAreaElement) => void) => {
+    const editor = document.querySelector<HTMLTextAreaElement>(
+      `[data-window-id="${winId}"] .vscode-text-pane:not([hidden]) textarea`,
+    );
+    if (!editor) return;
+    editor.focus({ preventScroll: true });
+    command(editor);
+  };
+
+  const paste = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) withEditor(() => document.execCommand("insertText", false, text));
+    } catch {
+      /* clipboard read blocked: nothing to paste */
+    }
+  };
+
+  const togglePanel = (panel: "explorer" | "search") =>
+    setSidePanel((current) => (current === panel ? null : panel));
+
+  const currentFolder = activeTab?.filePath ?? WORKSPACE[0].path;
+  const disabled = !activeTab;
+  const editorCommand = (label: string, shortcut: string, command: string) => ({
+    label,
+    shortcut,
+    disabled,
+    onSelect: () => withEditor(() => document.execCommand(command)),
+  });
+
+  const menus: MenuDef[] = [
+    {
+      label: "Dosya",
+      entries: [
+        { label: "Yeni Dosya…", onSelect: () => void newFile(currentFolder) },
+        "separator",
+        {
+          label: "Kaydet",
+          shortcut: "Ctrl+S",
+          disabled,
+          onSelect: () => activeTab && void saveTab(activeTab),
+        },
+        {
+          label: "Farklı Kaydet…",
+          shortcut: "Ctrl+Shift+S",
+          disabled,
+          onSelect: () => activeTab && void saveTabAs(activeTab),
+        },
+        { label: "Tümünü Kaydet", disabled: !tabs.some(isDirty), onSelect: () => void saveAll() },
+        "separator",
+        {
+          label: "Düzenleyiciyi Kapat",
+          disabled,
+          onSelect: () => activeTab && void closeTab(activeTab.id),
+        },
+        { label: "Pencereyi Kapat", onSelect: () => closeWindow(winId) },
+      ],
+    },
+    {
+      label: "Düzen",
+      entries: [
+        editorCommand("Geri Al", "Ctrl+Z", "undo"),
+        editorCommand("Yinele", "Ctrl+Y", "redo"),
+        "separator",
+        editorCommand("Kes", "Ctrl+X", "cut"),
+        editorCommand("Kopyala", "Ctrl+C", "copy"),
+        { label: "Yapıştır", shortcut: "Ctrl+V", disabled, onSelect: () => void paste() },
+        "separator",
+        editorCommand("Tümünü Seç", "Ctrl+A", "selectAll"),
+        { label: "Dosyalarda Bul", shortcut: "Ctrl+Shift+F", onSelect: () => setSidePanel("search") },
+      ],
+    },
+    {
+      label: "Görünüm",
+      entries: [
+        { label: "Gezgin", checked: sidePanel === "explorer", onSelect: () => togglePanel("explorer") },
+        { label: "Ara", checked: sidePanel === "search", onSelect: () => togglePanel("search") },
+        { label: "Önizleme", checked: previewOpen, onSelect: () => setPreviewOpen((open) => !open) },
+      ],
+    },
+    {
+      label: "Çalıştır",
+      entries: [{ label: "Kodu Çalıştır", shortcut: "F5", disabled, onSelect: runCode }],
+    },
+    {
+      label: "Terminal",
+      entries: [
+        { label: "Yeni Terminal", onSelect: () => openApp("cmd", { initialPath: currentFolder }) },
+      ],
+    },
+  ];
+
+  useWindowShortcuts(winId, (event) => {
+    const key = event.key.toLowerCase();
+    const run = (command: () => void) => {
+      event.preventDefault();
+      command();
+    };
+    if (event.key === "F5") return run(runCode);
+    if (!(event.ctrlKey || event.metaKey) || event.altKey) return;
+    if (key === "s") {
+      return run(() => activeTab && void (event.shiftKey ? saveTabAs : saveTab)(activeTab));
+    }
+    if (key === "f" && event.shiftKey) return run(() => setSidePanel("search"));
+    if (key === "e" && event.shiftKey) return run(() => setSidePanel("explorer"));
+    if (key === "b" && !event.shiftKey) {
+      return run(() => setSidePanel((panel) => (panel ? null : "explorer")));
+    }
+  });
+
+  // ── Search ──────────────────────────────────────────────────────────────
+  const needle = foldForSearch(query.trim());
+  const results =
+    sidePanel === "search" && needle
+      ? WORKSPACE.flatMap(({ path }) =>
+          filesIn(path).map((file) => {
+            const open = tabs.find((tab) => shows(tab, path, file.name));
+            const lines = (open ? textOf(open) : (file.content ?? ""))
+              .split("\n")
+              .map((line, index) => ({ line: index + 1, text: line.trim() }))
+              .filter((item) => foldForSearch(item.text).includes(needle));
+            return { path, name: file.name, lines };
+          }),
+        ).filter((result) => result.lines.length > 0)
+      : [];
+
+  return (
+    <div className="vscode-container">
       <div className="vscode-titlebar">
-        <div className="vscode-menubar">
-          <span className="vscode-app-mark">VS Code</span>
-          <button type="button">Dosya</button>
-          <button type="button">Düzen</button>
-          <button type="button">Seçim</button>
-          <button type="button">Görünüm</button>
-          <button type="button">Git</button>
-          <button type="button">Çalıştır</button>
-          <button type="button">Terminal</button>
-          <button type="button">Yardım</button>
-        </div>
-        <div className="vscode-titlebar-actions">
-          {activeTab && (
-            <>
-              <button
-                type="button"
-                className="vscode-tool-btn"
-                onClick={handleSaveFile}
-                title="Kaydet"
-              >
-                <Save size={14} />
-              </button>
-              <button
-                type="button"
-                className="vscode-tool-btn run"
-                onClick={handleRunCode}
-                title="Çalıştır"
-              >
-                <Play size={13} fill="currentColor" />
-                Run
-              </button>
-            </>
-          )}
-        </div>
+        <MenuBar menus={menus} />
+        {activeTab && (
+          <div className="vscode-titlebar-actions">
+            <button
+              type="button"
+              className="vscode-tool-btn"
+              onClick={() => void saveTab(activeTab)}
+              aria-label="Kaydet"
+              title="Kaydet (Ctrl+S)"
+            >
+              <Save size={14} />
+            </button>
+            <button
+              type="button"
+              className="vscode-tool-btn run"
+              onClick={runCode}
+              aria-label="Çalıştır"
+              title="Çalıştır (F5)"
+            >
+              <Play size={13} fill="currentColor" />
+              <span>Çalıştır</span>
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="vscode-body">
         <div className="vscode-actionbar">
-          <button className="vscode-actionbar-btn active" title="Gezgin">
+          <button
+            type="button"
+            className={`vscode-actionbar-btn ${sidePanel === "explorer" ? "active" : ""}`}
+            aria-pressed={sidePanel === "explorer"}
+            aria-label="Gezgin"
+            title="Gezgin (Ctrl+Shift+E)"
+            onClick={() => togglePanel("explorer")}
+          >
             <Files size={22} />
           </button>
-          <button className="vscode-actionbar-btn" title="Ara">
+          <button
+            type="button"
+            className={`vscode-actionbar-btn ${sidePanel === "search" ? "active" : ""}`}
+            aria-pressed={sidePanel === "search"}
+            aria-label="Ara"
+            title="Ara (Ctrl+Shift+F)"
+            onClick={() => togglePanel("search")}
+          >
             <Search size={22} />
           </button>
-          <button className="vscode-actionbar-btn" title="Kaynak Denetimi">
-            <GitBranch size={22} />
-          </button>
-          <button className="vscode-actionbar-btn" title="Çalıştır ve Hata Ayıkla">
-            <Bug size={22} />
-          </button>
-          <button className="vscode-actionbar-btn" title="Uzantılar">
-            <Puzzle size={22} />
-          </button>
-          <div className="vscode-actionbar-spacer" />
-          <button className="vscode-actionbar-btn" title="Ayarlar">
-            <Settings size={20} />
-          </button>
         </div>
 
-        <div className="vscode-sidebar">
-          <div className="vscode-sidebar-header">
-            <span>Gezgin</span>
-            <button
-              className="vscode-sidebar-action-btn"
-              onClick={() => handleCreateFile(workspaceFolders[0].path)}
-              title="Yeni Dosya"
-            >
-              <Plus size={14} />
-            </button>
+        {sidePanel === "explorer" && (
+          <div className="vscode-sidebar">
+            <div className="vscode-sidebar-header">Gezgin</div>
+            <div className="vscode-file-tree">
+              {WORKSPACE.map((folder) => {
+                const isOpen = !collapsed.includes(folder.name);
+                const files = filesIn(folder.path);
+                return (
+                  <div key={folder.name} className="tree-folder-group">
+                    <div className="tree-folder-header">
+                      <button
+                        type="button"
+                        className="tree-folder-toggle"
+                        aria-expanded={isOpen}
+                        onClick={() =>
+                          setCollapsed((prev) =>
+                            isOpen ? [...prev, folder.name] : prev.filter((name) => name !== folder.name),
+                          )
+                        }
+                      >
+                        {isOpen ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                        <Folder size={14} className="tree-folder-icon" />
+                        <span>{folder.name}</span>
+                      </button>
+                      <button
+                        type="button"
+                        className="vscode-sidebar-action-btn"
+                        onClick={() => void newFile(folder.path)}
+                        aria-label={`${folder.name} klasöründe yeni dosya`}
+                        title="Yeni Dosya"
+                      >
+                        <Plus size={14} />
+                      </button>
+                    </div>
+                    {isOpen &&
+                      files.map((file) => {
+                        const isActive = !!activeTab && shows(activeTab, folder.path, file.name);
+                        return (
+                          <button
+                            type="button"
+                            key={file.name}
+                            className={`tree-file-item ${isActive ? "active" : ""}`}
+                            aria-current={isActive || undefined}
+                            title={file.name}
+                            onClick={() => openFile(folder.path, file.name)}
+                          >
+                            <FileCode size={14} style={{ color: fileColor(file.name) }} />
+                            <span>{file.name}</span>
+                          </button>
+                        );
+                      })}
+                    {isOpen && files.length === 0 && (
+                      <p className="vscode-sidebar-note">Bu klasörde metin dosyası yok.</p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
           </div>
+        )}
 
-          <div className="vscode-file-tree">
-            {workspaceFolders.map((folder) => {
-              const files = getFolderFiles(folder.path);
-              return (
-                <div key={folder.name} className="tree-folder-group">
-                  <div className="tree-folder-header">
-                    <Folder size={14} className="tree-folder-icon" />
-                    <span style={{ flex: 1 }}>{folder.name}</span>
+        {sidePanel === "search" && (
+          <div className="vscode-sidebar">
+            <div className="vscode-sidebar-header">Ara</div>
+            <input
+              type="search"
+              className="vscode-search-input"
+              autoFocus
+              aria-label="Dosyalarda ara"
+              placeholder="Dosyalarda ara"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+            <div className="vscode-file-tree" role="region" aria-label="Arama sonuçları">
+              {needle && results.length === 0 && (
+                <p className="vscode-sidebar-note" role="status">
+                  Sonuç bulunamadı.
+                </p>
+              )}
+              {results.map((result) => (
+                <div key={fileKey(result.path, result.name)} className="tree-folder-group">
+                  <div className="search-file-name">
+                    <FileCode size={14} style={{ color: fileColor(result.name) }} />
+                    <span>{result.name}</span>
+                    <span className="search-count">{result.lines.length}</span>
+                  </div>
+                  {result.lines.map((item) => (
                     <button
-                      className="vscode-sidebar-action-btn"
-                      onClick={() => handleCreateFile(folder.path)}
-                      title="Yeni Dosya"
+                      type="button"
+                      key={item.line}
+                      className="tree-file-item"
+                      title={`Satır ${item.line}: ${item.text}`}
+                      onClick={() => openFile(result.path, result.name, item.line)}
                     >
-                      <Plus size={12} />
+                      <span className="search-line">{item.line}</span>
+                      <span>{item.text}</span>
                     </button>
-                  </div>
-
-                  <div className="tree-folder-contents">
-                    {files.map((file) => {
-                      const isTabOpen =
-                        activeTab?.fileName === file.name &&
-                        JSON.stringify(activeTab?.filePath) ===
-                          JSON.stringify(folder.path);
-                      return (
-                        <div
-                          key={file.name}
-                          className={`tree-file-item ${isTabOpen ? "active" : ""}`}
-                          onClick={() => handleOpenFile(file.name, folder.path)}
-                        >
-                          <FileCode
-                            size={13}
-                            style={{ color: fileColor(file.name) }}
-                          />
-                          <span>{file.name}</span>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  ))}
                 </div>
-              );
-            })}
+              ))}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="vscode-editor-pane">
-          <div className="vscode-tabs-bar">
-            {openTabs.length === 0 ? (
-              <div className="vscode-tab placeholder">Welcome</div>
-            ) : (
-              openTabs.map((tab, idx) => (
+          {tabs.length > 0 ? (
+            <div className="vscode-tabs-bar" role="tablist" aria-label="Açık dosyalar">
+              {tabs.map((tab, index) => (
                 <div
-                  key={idx}
-                  className={`vscode-tab ${idx === activeTabIndex ? "active" : ""}`}
-                  onClick={() => setActiveTabIndex(idx)}
+                  key={tab.id}
+                  role="tab"
+                  aria-selected={tab.id === activeId}
+                  aria-label={isDirty(tab) ? `${tab.fileName}, kaydedilmedi` : tab.fileName}
+                  tabIndex={tab.id === activeId ? 0 : -1}
+                  title={[...tab.filePath, tab.fileName].join("\\")}
+                  className={`vscode-tab${tab.id === activeId ? " active" : ""}${isDirty(tab) ? " dirty" : ""}`}
+                  onClick={() => setActiveId(tab.id)}
+                  onAuxClick={(event) => {
+                    if (event.button === 1) void closeTab(tab.id);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.target !== event.currentTarget) return;
+                    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+                      const step = event.key === "ArrowRight" ? 1 : -1;
+                      setActiveId(tabs[(index + step + tabs.length) % tabs.length].id);
+                    } else if (event.key === "Delete") {
+                      void closeTab(tab.id);
+                    }
+                  }}
                 >
-                  <FileCode
-                    size={12}
-                    style={{ color: fileColor(tab.fileName) }}
-                  />
+                  <FileCode size={14} style={{ color: fileColor(tab.fileName) }} />
                   <span>{tab.fileName}</span>
                   <button
+                    type="button"
                     className="tab-close"
-                    onClick={(e) => handleCloseTab(idx, e)}
+                    aria-label={`${tab.fileName} sekmesini kapat`}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      void closeTab(tab.id);
+                    }}
                   >
                     <X size={12} />
+                    <span className="tab-dot" aria-hidden="true" />
                   </button>
                 </div>
-              ))
-            )}
-          </div>
-
-          {activeTab ? (
-            <div className="vscode-text-pane">
-              <pre className="vscode-line-numbers">{getLineNumbers()}</pre>
-              <textarea
-                className="vscode-textarea"
-                value={activeTab.content}
-                onChange={(e) => updateActiveContent(e.target.value)}
-                placeholder="// Kodunuzu buraya yazın..."
-                spellCheck="false"
-              />
+              ))}
             </div>
           ) : (
+            <div className="vscode-tabs-bar">
+              <div className="vscode-tab placeholder">Hoş Geldiniz</div>
+            </div>
+          )}
+
+          {tabs.map((tab) => (
+            <CodeEditor
+              key={tab.id}
+              fileName={tab.fileName}
+              value={textOf(tab)}
+              hidden={tab.id !== activeId}
+              isWindowActive={activeWindowId === winId}
+              reveal={reveal?.id === tab.id ? reveal : null}
+              onChange={(text) => editTab(tab.id, text)}
+              onCaret={(caret) => patchTab(tab.id, () => ({ caret }))}
+            />
+          ))}
+          {!activeTab && (
             <div className="preview-empty-state editor-welcome">
               <div className="welcome-brand">Visual Studio Code</div>
-              <p>
-                Sol gezginden bir dosya açın veya{" "}
-                <strong>Yeni Dosya</strong> ile başlayın.
-              </p>
+              <p>Soldaki Gezgin'den bir dosya açın veya yeni bir dosya oluşturun.</p>
+              <button
+                type="button"
+                className="vscode-tool-btn run"
+                onClick={() => void newFile(WORKSPACE[0].path)}
+              >
+                <Plus size={14} />
+                <span>Yeni Dosya</span>
+              </button>
               <div className="welcome-shortcuts">
                 <span>
                   <kbd>Ctrl</kbd> + <kbd>S</kbd> Kaydet
                 </span>
                 <span>
-                  <kbd>F5</kbd> Run Code
+                  <kbd>F5</kbd> Kodu Çalıştır
                 </span>
               </div>
             </div>
           )}
-
-          <div className="vscode-statusbar">
-            <div className="statusbar-left">
-              <span className="status-chip">main*</span>
-              <span>✓ Hazır</span>
-              {activeTab && (
-                <span className="status-muted">
-                  {activeTab.filePath.join(" / ")}
-                </span>
-              )}
-            </div>
-            <div className="statusbar-right">
-              {activeTab && (
-                <>
-                  <span>Ln {activeTab.content.split("\n").length}</span>
-                  <span>UTF-8</span>
-                  <span>{langLabel(activeTab.fileName)}</span>
-                </>
-              )}
-            </div>
-          </div>
         </div>
 
-        <div className="vscode-preview-pane">
-          <div className="preview-header">
-            <span className="preview-title">Canlı Önizleme</span>
-            {activeTab && (
-              <button className="preview-run-btn" onClick={handleRunCode}>
-                <Play size={11} fill="currentColor" />
-                Run
+        {previewOpen && (
+          <div className="vscode-preview-pane">
+            <div className="preview-header">
+              <span className="preview-title">Önizleme</span>
+              <button
+                type="button"
+                className="vscode-sidebar-action-btn"
+                aria-label="Önizlemeyi kapat"
+                title="Önizlemeyi kapat"
+                onClick={() => setPreviewOpen(false)}
+              >
+                <X size={14} />
               </button>
+            </div>
+            {preview ? (
+              // Without allow-same-origin the previewed code cannot reach this page.
+              <iframe
+                key={preview.run}
+                className="preview-iframe"
+                srcDoc={preview.doc}
+                title="Kod önizlemesi"
+                sandbox="allow-scripts"
+              />
+            ) : (
+              <div className="preview-empty-state">
+                <AlertCircle size={28} className="preview-empty-icon" />
+                <p>
+                  {activeTab ? (
+                    <>
+                      Önizleme için <strong>Çalıştır</strong> düğmesine basın.
+                    </>
+                  ) : (
+                    "Önizleme için önce bir dosya açın."
+                  )}
+                </p>
+              </div>
             )}
           </div>
+        )}
+      </div>
 
-          {previewSrc ? (
-            <iframe
-              className="preview-iframe"
-              srcDoc={previewSrc}
-              title="Live Code Preview"
-              sandbox="allow-scripts"
-            />
-          ) : (
-            <div className="preview-empty-state">
-              <AlertCircle size={28} className="preview-empty-icon" />
-              <p>
-                Önizleme için <strong>Run</strong> düğmesine basın.
-              </p>
+      <div className="vscode-statusbar">
+        {activeTab && (
+          <>
+            <div className="statusbar-left">
+              <span role="status">{isDirty(activeTab) ? "Kaydedilmedi" : "Kaydedildi"}</span>
+              <span className="status-path">{activeTab.filePath.join("\\")}</span>
             </div>
-          )}
-        </div>
+            <div className="statusbar-right">
+              <span>
+                Satır {activeTab.caret.line}, Sütun {activeTab.caret.column}
+              </span>
+              <span>UTF-8</span>
+              <span>{langLabel(activeTab.fileName)}</span>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

@@ -51,31 +51,65 @@
   transform: translate(-50%, -50%);
 }
 
-/* 2. Mock Camera Viewfinder template */
-.camera-mock-feed {
+/* 2. Shown instead of the picture: starting, access off, no camera */
+.camera-message {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 8px;
+  max-height: 100%;
+  overflow-y: auto;
   text-align: center;
-  padding: 40px;
-  color: #aaaaaa;
+  padding: 20px;
+  color: #c8c8c8;
 }
 
-.camera-mock-avatar {
+.camera-message strong {
+  font-size: 15px;
+  color: #ffffff;
+}
+
+.camera-message p {
+  font-size: 13px;
+  line-height: 1.4;
+  max-width: 340px;
+  margin: 0;
+}
+
+.camera-message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.camera-sample {
   width: 120px;
   height: 120px;
   border-radius: 50%;
   border: 4px solid #0078d4;
-  margin-bottom: 20px;
+  margin-bottom: 8px;
   object-fit: cover;
+  flex-shrink: 0;
 }
 
-.camera-mock-warning {
+.camera-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 14px;
+  border-radius: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.1);
+  color: #ffffff;
+  font: inherit;
   font-size: 13px;
-  opacity: 0.8;
-  max-width: 320px;
-  margin-top: 5px;
+}
+
+.camera-btn:hover {
+  background: rgba(255, 255, 255, 0.18);
 }
 
 /* 3. Camera Control HUD panel */
@@ -99,12 +133,19 @@
   background-color: #333;
   background-size: cover;
   background-position: center;
-  cursor: pointer;
+  color: #ffffff;
+  display: grid;
+  place-items: center;
+  padding: 0;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
   transition: transform 0.2s ease;
 }
 
-.camera-thumbnail-preview:hover {
+.camera-thumbnail-preview:disabled {
+  opacity: 0.4;
+}
+
+.camera-thumbnail-preview:hover:not(:disabled) {
   transform: scale(1.08);
 }
 
@@ -127,31 +168,23 @@
   cursor: pointer;
   box-shadow: 0 0 0 3px #ffffff;
   transition: all 0.2s ease;
-  outline: none;
 }
 
-.camera-shutter-btn:hover {
+.camera-shutter-btn:focus-visible {
+  outline-offset: 6px;
+}
+
+.camera-shutter-btn:disabled {
+  opacity: 0.35;
+}
+
+.camera-shutter-btn:hover:not(:disabled) {
   background-color: #e0e0e0;
   transform: scale(1.04);
 }
 
-.camera-shutter-btn:active {
+.camera-shutter-btn:active:not(:disabled) {
   transform: scale(0.92);
-}
-
-/* Camera Action Toggle (photo / video mode) */
-.camera-mode-toggle {
-  color: #888888;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: color 0.2s ease;
-}
-
-.camera-mode-toggle.active {
-  color: #0078d4;
-  border-bottom: 2px solid #0078d4;
-  padding-bottom: 2px;
 }
 
 /* 4. Take Photo Camera Flash frame effect */

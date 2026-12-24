@@ -5,7 +5,7 @@ export const OS_USER = {
   email: "ahmet@local",
   hostname: "DESKTOP-AFU",
   accountHint: "Yerel Hesap",
-  accountRole: "Yerel Yönetici (Administrator)",
+  accountRole: "Yerel hesap · Yönetici",
   promptHost: "ahmet@desktop-afu",
   avatarUrl: `${import.meta.env.BASE_URL}avatar.svg`,
 } as const;

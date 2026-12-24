@@ -1,5 +1,6 @@
 /* Fluent / Chromium dark chrome (matches real Chrome tab strip) */
 .chrome-browser {
+  container-type: size;
   --chrome-surface: #2b2b2b;
   --chrome-surface-2: #3c3c3c;
   --chrome-tab-active: #3c3c3c;
@@ -16,7 +17,7 @@
   min-height: 0;
   background: var(--chrome-surface);
   color: var(--chrome-text);
-  font-family: "Segoe UI", system-ui, sans-serif;
+  font-family: var(--font-family);
   position: relative;
   overflow: hidden;
 }
@@ -29,7 +30,7 @@
   --chrome-text: #1f1f1f;
   --chrome-muted: #5f6368;
   --chrome-border: #c6c6c6;
-  --chrome-omnibox: #ffffff;
+  --chrome-omnibox: #e9eef6;
 }
 
 /* —— Tab strip / caption (pill tabs) —— */
@@ -50,13 +51,28 @@
   gap: 4px;
   flex: 1;
   min-width: 0;
-  overflow-x: auto;
-  overflow-y: hidden;
-  padding: 6px 0;
+  /* Leaves room to drag the window when the strip is full of tabs */
+  padding: 6px 24px 6px 0;
 }
 
-.chrome-tabs::-webkit-scrollbar {
-  display: none;
+/* Only the tabs scroll, so the new-tab button stays in reach. */
+.chrome-tablist {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+
+/* Black logos (GitHub, Vikipedi) on the dark browser frame */
+[data-theme="dark"] :is(.chrome-tab, .chrome-bookmark, .chrome-popup) .chrome-favicon.black,
+:is(.chrome-gh-bar, .chrome-error) .chrome-favicon.black {
+  filter: invert(1);
+}
+
+[data-theme="light"] .chrome-error .chrome-favicon.black {
+  filter: none;
 }
 
 .chrome-tab {
@@ -64,9 +80,8 @@
   align-items: center;
   gap: 7px;
   height: 28px;
-  min-width: 90px;
-  max-width: 200px;
-  flex: 0 1 160px;
+  width: 180px;
+  min-width: 76px;
   padding: 0 8px 0 10px;
   border-radius: 14px;
   background: transparent;
@@ -89,17 +104,10 @@
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
 }
 
-.chrome-tab-favicon,
-.chrome-tab-favicon-img {
+.chrome-favicon {
   flex-shrink: 0;
-  width: 14px;
-  height: 14px;
   border-radius: 2px;
   object-fit: contain;
-}
-
-.chrome-tab-favicon {
-  opacity: 0.75;
 }
 
 .chrome-tab-title {
@@ -213,8 +221,7 @@
 }
 
 .chrome-nav button,
-.chrome-actions > button,
-.chrome-menu-wrap > button {
+.chrome-actions > .chrome-popup-wrap > button {
   width: 32px;
   height: 32px;
   border: none;
@@ -226,15 +233,13 @@
 }
 
 .chrome-nav button:hover:not(:disabled),
-.chrome-actions > button:hover,
-.chrome-menu-wrap > button:hover {
+.chrome-actions > .chrome-popup-wrap > button:hover {
   background: rgba(255, 255, 255, 0.08);
   color: var(--chrome-text);
 }
 
 [data-theme="light"] .chrome-nav button:hover:not(:disabled),
-[data-theme="light"] .chrome-actions > button:hover,
-[data-theme="light"] .chrome-menu-wrap > button:hover {
+[data-theme="light"] .chrome-actions > .chrome-popup-wrap > button:hover {
   background: rgba(0, 0, 0, 0.06);
 }
 
@@ -260,9 +265,14 @@
   box-shadow: 0 0 0 1px #8ab4f8;
 }
 
-.chrome-omnibox-lock {
-  color: #81c995;
+.chrome-omnibox-icon {
+  color: var(--chrome-muted);
   flex-shrink: 0;
+}
+
+.chrome-omnibox input::placeholder {
+  color: var(--chrome-muted);
+  opacity: 1;
 }
 
 .chrome-omnibox input {
@@ -286,7 +296,11 @@
 }
 
 .chrome-star.on {
-  color: #f9ab00;
+  color: #8ab4f8;
+}
+
+[data-theme="light"] .chrome-star.on {
+  color: #0b57d0;
 }
 
 .chrome-actions {
@@ -295,60 +309,110 @@
   gap: 2px;
 }
 
-.chrome-profile {
-  background: #8ab4f8 !important;
-  color: #202124 !important;
+.chrome-actions > .chrome-popup-wrap > .chrome-profile {
+  width: 26px;
+  height: 26px;
+  margin: 0 3px;
+  background: #8ab4f8;
+  color: #202124;
 }
 
-.chrome-menu-wrap {
+/* —— Popups: menu, profile card, all bookmarks —— */
+.chrome-popup-wrap {
   position: relative;
+  flex-shrink: 0;
 }
 
-.chrome-menu {
+.chrome-popup {
   position: absolute;
   top: 100%;
   right: 0;
+  z-index: 50;
+  width: 250px;
+  max-width: calc(100cqw - 16px);
   margin-top: 4px;
-  width: 220px;
+  padding: 6px 0;
   background: #2b2b2b;
+  color: #e8e8e8;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 8px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-  padding: 6px 0;
-  z-index: 50;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  color: #e8e8e8;
+  font-size: 13px;
 }
 
-[data-theme="light"] .chrome-menu {
+[data-theme="light"] .chrome-popup {
   background: #fff;
   color: #1f1f1f;
-  border-color: rgba(0, 0, 0, 0.08);
+  border-color: rgba(0, 0, 0, 0.12);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
 }
 
-.chrome-menu button {
-  display: block;
+.chrome-popup.bookmarks {
+  max-height: min(360px, calc(100cqh - 120px));
+  overflow-y: auto;
+}
+
+.chrome-popup button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
   width: 100%;
-  text-align: left;
   padding: 8px 16px;
   border: none;
   background: transparent;
   color: inherit;
-  font-size: 13px;
+  text-align: left;
 }
 
-.chrome-menu button:hover {
+.chrome-popup button:hover {
   background: rgba(255, 255, 255, 0.08);
 }
 
-[data-theme="light"] .chrome-menu button:hover {
+[data-theme="light"] .chrome-popup button:hover {
   background: rgba(0, 0, 0, 0.05);
 }
 
-.chrome-menu hr {
+.chrome-popup button:focus-visible {
+  outline-offset: -2px;
+}
+
+.chrome-popup hr {
+  margin: 6px 0;
   border: none;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  margin: 4px 0;
+  border-top: 1px solid rgba(128, 128, 128, 0.35);
+}
+
+.chrome-bookmark-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chrome-popup.profile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 20px 16px 16px;
+  text-align: center;
+}
+
+.chrome-profile-avatar {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 6px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.chrome-popup .chrome-profile-settings {
+  justify-content: center;
+  margin-top: 12px;
+  border: 1px solid rgba(128, 128, 128, 0.6);
+  border-radius: 18px;
 }
 
 /* —— Bookmarks —— */
@@ -361,10 +425,23 @@
   background: var(--chrome-surface-2);
   border-bottom: 1px solid var(--chrome-border);
   flex-shrink: 0;
-  overflow-x: auto;
+}
+
+.chrome-bookmarks-strip {
+  display: flex;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.chrome-bookmarks > .chrome-popup-wrap {
+  padding-left: 6px;
+  border-left: 1px solid rgba(128, 128, 128, 0.4);
 }
 
 .chrome-bookmark {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -374,12 +451,12 @@
   border-radius: 4px;
   background: transparent;
   color: var(--chrome-text);
-  font-size: 11.5px;
+  font-size: 12px;
   white-space: nowrap;
 }
 
-.chrome-bookmark img {
-  border-radius: 2px;
+.chrome-bookmark:focus-visible {
+  outline-offset: -2px;
 }
 
 .chrome-bookmark:hover {
@@ -390,13 +467,26 @@
   background: rgba(0, 0, 0, 0.06);
 }
 
-/* —— Viewport —— */
-.chrome-viewport {
+/* —— Viewports: one per tab, stacked —— */
+.chrome-viewports {
   flex: 1;
   min-height: 0;
-  overflow: auto;
-  background: #fff;
   position: relative;
+  background: #fff;
+}
+
+[data-theme="dark"] .chrome-viewports {
+  background: #202124;
+}
+
+.chrome-viewport {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+}
+
+.chrome-viewport.inactive {
+  visibility: hidden;
 }
 
 .chrome-page {
@@ -409,6 +499,8 @@
   bottom: 20px;
   left: 50%;
   transform: translateX(-50%);
+  width: max-content;
+  max-width: calc(100% - 24px);
   background: #323232;
   color: #fff;
   padding: 10px 18px;
@@ -473,8 +565,18 @@
   flex-shrink: 0;
 }
 
+.chrome-ntp-search input::placeholder {
+  color: #bdc1c6;
+  opacity: 1;
+}
+
+[data-theme="light"] .chrome-ntp-search input::placeholder {
+  color: #5f6368;
+}
+
 .chrome-ntp-search input {
   flex: 1;
+  min-width: 0;
   border: none;
   outline: none;
   background: transparent;
@@ -489,7 +591,19 @@
   justify-content: center;
 }
 
-@media (max-width: 640px) {
+@container (max-width: 640px) {
+  .chrome-ntp {
+    padding: 40px 12px 24px;
+  }
+
+  .chrome-ntp-logo {
+    font-size: 52px;
+  }
+
+  .chrome-bookmarks-all {
+    display: none;
+  }
+
   .chrome-shortcuts {
     grid-template-columns: repeat(3, 84px);
   }
@@ -521,8 +635,9 @@
   border-radius: 50%;
   display: grid;
   place-items: center;
-  color: #fff;
-  font-size: 14px;
+  background: #f1f3f4;
+  color: #202124;
+  font-size: 18px;
   font-weight: 600;
 }
 
@@ -586,6 +701,7 @@
 
 .chrome-serp-form input {
   flex: 1;
+  min-width: 0;
   border: none;
   outline: none;
   background: transparent;
@@ -593,14 +709,8 @@
   color: inherit;
 }
 
-.chrome-serp-meta {
-  padding: 10px 24px 4px;
-  font-size: 13px;
-  color: #70757a;
-}
-
 .chrome-serp-results {
-  padding: 8px 24px 32px;
+  padding: 20px 24px 32px;
   max-width: 680px;
 }
 
@@ -619,6 +729,9 @@
   color: #202124;
   font-style: normal;
   margin-bottom: 2px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 [data-theme="dark"] .chrome-serp-item cite {
@@ -674,13 +787,12 @@
   display: flex;
   align-items: center;
   gap: 6px;
+  border: none;
+  background: transparent;
+  color: inherit;
   font-weight: 700;
   font-size: 18px;
   flex-shrink: 0;
-}
-
-.chrome-yt-play {
-  color: #f00;
 }
 
 .chrome-yt-search {
@@ -692,6 +804,7 @@
 
 .chrome-yt-search input {
   flex: 1;
+  min-width: 0;
   height: 36px;
   border: 1px solid #303030;
   border-right: none;
@@ -708,12 +821,12 @@
   border-radius: 0 40px 40px 0;
   background: #222;
   color: #fff;
+  display: grid;
+  place-items: center;
 }
 
-.chrome-yt-user {
-  font-size: 12px;
+.chrome-yt-search input::placeholder {
   color: #aaa;
-  flex-shrink: 0;
 }
 
 .chrome-yt-grid {
@@ -728,7 +841,9 @@
   background: transparent;
   color: inherit;
   text-align: left;
-  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
 }
 
 .chrome-yt-card img {
@@ -740,30 +855,31 @@
   margin-bottom: 8px;
 }
 
-.chrome-yt-card h4 {
+.chrome-yt-title {
   font-size: 14px;
   font-weight: 500;
-  margin: 0 0 4px;
   line-height: 1.3;
 }
 
-.chrome-yt-card span {
+.chrome-yt-channel {
   font-size: 12px;
   color: #aaa;
 }
 
-.chrome-yt-watch {
-  display: flex;
-  flex-direction: column;
-  background: #0f0f0f;
-  color: #fff;
-  min-height: 100%;
+.chrome-yt-more,
+.chrome-yt-empty {
+  padding: 4px 20px 20px;
+}
+
+.chrome-yt-empty {
+  padding-top: 28px;
 }
 
 .chrome-yt-player {
   width: 100%;
   aspect-ratio: 16/9;
-  max-height: 70%;
+  max-height: calc(100cqh - 230px);
+  min-height: 200px;
   background: #000;
 }
 
@@ -805,6 +921,9 @@
 }
 
 .chrome-gh-bar > button {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   border: none;
   background: transparent;
   color: #e6edf3;
@@ -828,9 +947,8 @@
   font-size: 13px;
 }
 
-.chrome-gh-user {
-  font-size: 12px;
-  color: #8b949e;
+.chrome-gh-bar input::placeholder {
+  color: #9198a1;
 }
 
 .chrome-gh-body {
@@ -842,6 +960,20 @@
   font-size: 22px;
   font-weight: 400;
   margin: 0 0 12px;
+  overflow-wrap: anywhere;
+}
+
+.chrome-gh-search-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.chrome-gh-search-head h1 {
+  margin: 0;
 }
 
 .chrome-gh-desc {
@@ -855,13 +987,40 @@
   margin-bottom: 20px;
 }
 
-.chrome-gh-actions button {
+.chrome-gh-preview {
+  display: block;
+  width: 100%;
   border: 1px solid #30363d;
-  background: #21262d;
-  color: #e6edf3;
   border-radius: 6px;
-  padding: 5px 12px;
+}
+
+/* Opens the page outside the simulation */
+.chrome-real-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 1px solid #c4c7c5;
+  border-radius: 16px;
+  background: #fff;
+  color: #0b57d0;
   font-size: 13px;
+}
+
+.chrome-real-btn:hover {
+  background: #f0f4fb;
+}
+
+[data-theme="dark"] .chrome-real-btn,
+:is(.chrome-yt, .chrome-gh) .chrome-real-btn {
+  border-color: #5f6368;
+  background: #2a2c30;
+  color: #a8c7fa;
+}
+
+[data-theme="dark"] .chrome-real-btn:hover,
+:is(.chrome-yt, .chrome-gh) .chrome-real-btn:hover {
+  background: #35373c;
 }
 
 .chrome-gh-code {
@@ -881,14 +1040,16 @@
 }
 
 .chrome-gh-profile img {
-  width: 120px;
-  height: 120px;
+  width: 104px;
+  height: 104px;
   border-radius: 50%;
   object-fit: cover;
 }
 
-.chrome-gh-bio {
-  color: #8b949e;
+.chrome-gh-repos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
 }
 
 .chrome-gh-repo-card {
@@ -896,8 +1057,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-  width: 100%;
-  max-width: 480px;
+  min-width: 0;
   padding: 14px 16px;
   border: 1px solid #30363d;
   border-radius: 6px;
@@ -906,87 +1066,18 @@
   text-align: left;
 }
 
+.chrome-gh-repo-card:hover {
+  background: #161b22;
+}
+
 .chrome-gh-repo-card strong {
-  color: #2f81f7;
+  color: #58a6ff;
+  overflow-wrap: anywhere;
 }
 
 .chrome-gh-repo-card span {
   font-size: 13px;
   color: #8b949e;
-}
-
-/* Wikipedia */
-.chrome-wiki {
-  background: #f8f9fa;
-  color: #202122;
-  min-height: 100%;
-}
-
-[data-theme="dark"] .chrome-wiki {
-  background: #101418;
-  color: #eaecf0;
-}
-
-.chrome-wiki-bar {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 10px 20px;
-  background: #fff;
-  border-bottom: 1px solid #a2a9b1;
-}
-
-[data-theme="dark"] .chrome-wiki-bar {
-  background: #1a1d21;
-  border-bottom-color: #54595d;
-}
-
-.chrome-wiki-bar form {
-  flex: 1;
-}
-
-.chrome-wiki-bar input {
-  width: min(360px, 100%);
-  height: 32px;
-  border: 1px solid #a2a9b1;
-  border-radius: 2px;
-  padding: 0 10px;
-  background: #fff;
-  color: inherit;
-}
-
-[data-theme="dark"] .chrome-wiki-bar input {
-  background: #101418;
-  border-color: #54595d;
-}
-
-.chrome-wiki-article {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 28px 24px 48px;
-  background: #fff;
-  min-height: calc(100% - 53px);
-  border-left: 1px solid #a2a9b1;
-  border-right: 1px solid #a2a9b1;
-}
-
-[data-theme="dark"] .chrome-wiki-article {
-  background: #1a1d21;
-  border-color: #54595d;
-}
-
-.chrome-wiki-article h1 {
-  font-family: "Linux Libertine", Georgia, serif;
-  font-weight: 400;
-  border-bottom: 1px solid #a2a9b1;
-  padding-bottom: 8px;
-  margin: 0 0 16px;
-}
-
-.chrome-wiki-article p {
-  font-size: 14.5px;
-  line-height: 1.65;
-  margin: 0 0 12px;
 }
 
 /* iframe + error */
@@ -1008,8 +1099,12 @@
 
 .chrome-iframe-hint {
   flex-shrink: 0;
-  padding: 6px 12px;
-  font-size: 11px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 12px;
+  font-size: 11.5px;
   color: #5f6368;
   background: #f1f3f4;
   border-top: 1px solid #e0e0e0;
@@ -1021,23 +1116,73 @@
   border-top-color: #3c4043;
 }
 
+.chrome-iframe-hint .chrome-real-btn {
+  flex-shrink: 0;
+  padding: 3px 10px;
+  font-size: 12px;
+}
+
 .chrome-error {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 10px;
-  padding: 40px;
+  gap: 14px;
+  padding: 32px 24px;
   text-align: center;
+  font-size: 14px;
+  line-height: 1.5;
   color: #5f6368;
 }
 
-.chrome-error button {
-  margin-top: 8px;
-  border: none;
-  background: #1a73e8;
-  color: #fff;
-  border-radius: 4px;
-  padding: 8px 16px;
-  font-size: 13px;
+.chrome-error h1 {
+  font-size: 22px;
+  font-weight: 500;
+  color: #202124;
+}
+
+[data-theme="dark"] .chrome-error {
+  color: #9aa0a6;
+}
+
+[data-theme="dark"] .chrome-error h1 {
+  color: #e8eaed;
+}
+
+.chrome-error ul {
+  margin-top: 4px;
+  padding-left: 20px;
+  text-align: left;
+}
+
+.chrome-error code {
+  font-size: 12px;
+}
+
+.chrome-error-preview {
+  width: min(380px, 90%);
+  border-radius: 8px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.3);
+}
+
+/* Narrow window: these overrides follow the rules they change */
+@container (max-width: 640px) {
+  .chrome-serp-header,
+  .chrome-serp-results,
+  .chrome-gh-body {
+    padding-inline: 16px;
+  }
+
+  .chrome-serp-header {
+    gap: 12px;
+  }
+
+  .chrome-gh-profile {
+    gap: 14px;
+  }
+
+  .chrome-gh-profile img {
+    width: 72px;
+    height: 72px;
+  }
 }

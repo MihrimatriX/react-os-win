@@ -16,6 +16,8 @@ export interface CalcState {
   mode: "typing" | "afterOp" | "result";
   /** Small line above the display. */
   equation: string;
+  /** Last "op operand" of "=", so pressing "=" again repeats it. */
+  repeat?: { op: Op; operand: number };
 }
 
 export const ERROR = "Hata";
@@ -45,13 +47,20 @@ export const inputDigit = (s: CalcState, d: string): CalcState => {
   if (isError(s)) return inputDigit(initialCalc, d);
   if (s.mode !== "typing") {
     // After "=" with nothing pending, a digit starts a brand-new calculation.
-    const equation = s.op ? s.equation : "";
-    return { ...s, entry: d === "." ? "0." : d, mode: "typing", equation };
+    return {
+      ...s,
+      entry: d === "." ? "0." : d,
+      mode: "typing",
+      equation: s.op ? s.equation : "",
+      repeat: undefined,
+    };
   }
   if (d === "." && s.entry.includes(".")) return s;
   if (d !== "." && (s.entry === "0" || s.entry === "-0")) {
     return { ...s, entry: s.entry.replace("0", d) };
   }
+  // Windows stops at 16 digits; more would not survive a double anyway.
+  if (s.entry.replace(/\D/g, "").length >= 16) return s;
   return { ...s, entry: s.entry + d };
 };
 
@@ -75,18 +84,21 @@ export const chooseOp = (s: CalcState, op: Op): CalcState => {
 };
 
 export const equals = (s: CalcState): CalcState => {
-  if (isError(s) || s.op === null || s.acc === null) {
-    return isError(s) ? s : { ...s, mode: "result" };
-  }
-  const b = Number(s.entry);
-  const shown = format(apply(s.acc, s.op, b));
+  if (isError(s)) return s;
+  const pending = s.op !== null && s.acc !== null;
+  const op = pending ? s.op : (s.repeat?.op ?? null);
+  if (op === null) return { ...s, mode: "result" };
+  const a = pending ? s.acc! : Number(s.entry);
+  const b = pending ? Number(s.entry) : s.repeat!.operand;
+  const shown = format(apply(a, op, b));
   if (shown === ERROR) return errorState;
   return {
     acc: null,
     op: null,
     entry: shown,
     mode: "result",
-    equation: `${format(s.acc)} ${SYMBOL[s.op]} ${format(b)} =`,
+    equation: `${format(a)} ${SYMBOL[op]} ${format(b)} =`,
+    repeat: { op, operand: b },
   };
 };
 
@@ -106,9 +118,17 @@ export const unary = (
   };
 };
 
+/**
+ * % like Windows: "200 + 10 %" adds 10 % of 200, "200 × 10 %" multiplies by
+ * 0.1, and with nothing pending the entry becomes 0.
+ */
 export const percent = (s: CalcState): CalcState => {
-  // TODO(human)
-  return s;
+  if (isError(s)) return s;
+  if (s.op === null || s.acc === null) return { ...initialCalc };
+  const n = Number(s.entry);
+  const additive = s.op === "+" || s.op === "-";
+  const shown = format(additive ? (s.acc * n) / 100 : n / 100);
+  return shown === ERROR ? errorState : { ...s, entry: shown, mode: "result" };
 };
 
 export const negate = (s: CalcState): CalcState => {
@@ -119,7 +139,20 @@ export const negate = (s: CalcState): CalcState => {
 
 /** CE: clears the current entry only (an error clears everything). */
 export const clearEntry = (s: CalcState): CalcState =>
-  isError(s) ? initialCalc : { ...s, entry: "0", mode: "typing" };
+  isError(s)
+    ? initialCalc
+    : { ...s, entry: "0", mode: "typing", equation: s.op ? s.equation : "" };
+
+/** "1234567.5" → "1.234.567,5" (Turkish grouping), leaving errors alone. */
+export const toDisplay = (entry: string): string => {
+  const match = /^(-?)(\d+)(\.\d*)?(e[+-]\d+)?$/.exec(entry);
+  if (!match) return entry;
+  const [, sign, int, frac = "", exp = ""] = match;
+  return `${sign}${int.replace(/\B(?=(\d{3})+$)/g, ".")}${frac.replace(".", ",")}${exp}`;
+};
+
+export const equationToDisplay = (equation: string): string =>
+  equation.split(" ").map(toDisplay).join(" ");
 
 export const backspace = (s: CalcState): CalcState => {
   if (isError(s) || (s.mode === "result" && s.op === null)) return initialCalc;

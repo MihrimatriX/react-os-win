@@ -6,16 +6,23 @@ import {
   CaptionMinimizeGlyph,
   CaptionRestoreGlyph,
 } from "../Common/Win11Icons";
-import { useFS } from "../../context/FSContext";
+import { useFS, type VFSNode } from "../../context/FSContext";
 import { useSystem } from "../../context/SystemContext";
 import { useWindow } from "../../context/WindowContext";
 import { AppWindowIcon } from "../Common/Win11Icons";
 import { OS_USER, userPath } from "../../osUser";
+import { SYSTEM_INFO } from "../../systemInfo";
+import { nameProblem } from "../../vfs/vfsOps";
+import { formatPath, parseCommand, resolvePath, splitFlags } from "./terminalPath";
 import "./terminal.css";
 
 interface ConsoleLine {
   text: string;
   type: "input" | "output" | "error" | "system";
+  /** Folder shown in the prompt of an input line. */
+  cwd?: string;
+  /** Picture drawn in blue in front of the text (neofetch). */
+  logo?: string;
 }
 
 interface TerminalTab {
@@ -28,34 +35,96 @@ interface TerminalTab {
   inputVal: string;
 }
 
+const VERSION_LINE = `Microsoft Windows [Sürüm 10.0.${SYSTEM_INFO.build}]`;
+
 const BOOT_LINES = (): ConsoleLine[] => [
-  { text: "Microsoft Windows [Version 10.0.26100.1]", type: "system" },
-  { text: "(c) Microsoft Corporation. T\u00fcm haklar\u0131 sakl\u0131d\u0131r.", type: "system" },
+  { text: VERSION_LINE, type: "system" },
+  { text: "(c) Microsoft Corporation. Tüm hakları saklıdır.", type: "system" },
   { text: "", type: "output" },
-  { text: 'Yard\u0131m i\u00e7in "help" yaz\u0131n.  |  neofetch  |  clear', type: "system" },
+  { text: 'Komut listesi için "help" yazın.', type: "system" },
   { text: "", type: "output" },
 ];
 
-const makeTab = (index: number): TerminalTab => ({
+const makeTab = (index: number, cwd = userPath()): TerminalTab => ({
   id: `wt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-  title: index === 0 ? "PowerShell" : `PowerShell ${index + 1}`,
-  cwd: userPath(),
+  title: index === 0 ? "Komut İstemi" : `Komut İstemi ${index + 1}`,
+  cwd,
   history: BOOT_LINES(),
   cmdHistory: [],
   cmdHistoryIndex: -1,
   inputVal: "",
 });
 
-const pathString = (parts: string[]) => parts.join("\\");
+const HELP: [string, string][] = [
+  ["help", "Komut listesi"],
+  ["dir, ls [klasör]", "Klasör içeriği"],
+  ["cd <klasör>", "Klasör değiştir (.. bir üst klasör)"],
+  ["pwd", "Bulunulan klasör"],
+  ["mkdir, md <klasör>", "Klasör oluştur"],
+  ["type, cat <dosya>", "Dosya içeriğini göster"],
+  ["del <dosya>", "Dosyayı kalıcı olarak sil"],
+  ["rd [/s] <klasör>", "Klasörü sil (/s: içindekilerle)"],
+  ["rm [-r] <ad>", "Dosya veya klasör sil"],
+  ["echo <metin>", "Metni yaz"],
+  ["whoami", "Kullanıcı"],
+  ["hostname", "Bilgisayar adı"],
+  ["ver", "Windows sürümü"],
+  ["neofetch", "Sistem bilgisi"],
+  ["theme", "Açık/koyu tema"],
+  ["cls, clear", "Ekranı temizle"],
+  ["exit", "Sekmeyi kapat"],
+];
+
+const WINDOWS_LOGO = Array.from({ length: 9 }, (_, i) => (i === 4 ? " ".repeat(13) : "██████ ██████"));
+
+const PATH_NOT_FOUND = "Sistem belirtilen yolu bulamıyor.";
+const BAD_SYNTAX = "Komut sözdizimi yanlış.";
+
+const byteCount = (text = "") => new TextEncoder().encode(text).length;
+const formatBytes = (count: number) => count.toLocaleString("tr-TR");
+
+/** A folder listing in the layout of cmd's `dir`. */
+const listFolder = (path: string[], nodes: VFSNode[]): string[] => {
+  const folders = nodes.filter((node) => node.type === "dir");
+  const files = nodes.filter((node) => node.type !== "dir");
+  const total = files.reduce((sum, node) => sum + byteCount(node.content), 0);
+  const free = (SYSTEM_INFO.diskTotalGB - SYSTEM_INFO.diskUsedGB) * 1024 ** 3;
+  return [
+    ` ${formatPath(path)} dizini`,
+    "",
+    ...nodes
+      .toSorted((a, b) => a.name.localeCompare(b.name, "tr"))
+      .map((node) => {
+        const changed = new Date(node.updatedAt);
+        const date = changed.toLocaleDateString("tr-TR", {
+          day: "2-digit",
+          month: "2-digit",
+          year: "numeric",
+        });
+        const time = changed.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+        const kind =
+          node.type === "dir"
+            ? "    <DIR>          "
+            : node.type === "file"
+              ? `${formatBytes(byteCount(node.content)).padStart(18)} `
+              : "    <LINK>         ";
+        return `${date}  ${time}${kind}${node.name}`;
+      }),
+    `${String(files.length).padStart(16)} Dosya${formatBytes(total).padStart(18)} bayt`,
+    `${String(folders.length).padStart(16)} Dizin${formatBytes(free).padStart(18)} bayt boş`,
+  ];
+};
 
 interface Props {
   winId: string;
+  /** Folder to start in ("Terminalde aç"). */
+  params?: { initialPath?: string[] };
 }
 
 type TermState = { tabs: TerminalTab[]; activeTabId: string };
 
-export const TerminalApp: React.FC<Props> = ({ winId }) => {
-  const { createDirectory, deleteNode, getNodeByPath } = useFS();
+export const TerminalApp: React.FC<Props> = ({ winId, params }) => {
+  const { fs, createDirectory, deleteNode, getNodeByPath } = useFS();
   const { theme, toggleTheme } = useSystem();
   const {
     windows,
@@ -71,11 +140,15 @@ export const TerminalApp: React.FC<Props> = ({ winId }) => {
   // Combined state (same pattern as ChromeBrowser) — avoids StrictMode
   // desync between tabs[] and activeTabId that silently dropped commands.
   const [{ tabs, activeTabId }, setTerm] = useState<TermState>(() => {
-    const first = makeTab(0);
+    const start = params?.initialPath;
+    const first = makeTab(
+      0,
+      start?.[0] === "C:" && getNodeByPath(start)?.type === "dir" ? start : undefined,
+    );
     return { tabs: [first], activeTabId: first.id };
   });
 
-  const outputEndRef = useRef<HTMLDivElement>(null);
+  const bodyRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const activeTab =
@@ -93,7 +166,8 @@ export const TerminalApp: React.FC<Props> = ({ winId }) => {
   }, []);
 
   useEffect(() => {
-    outputEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const body = bodyRef.current;
+    if (body) body.scrollTop = body.scrollHeight;
   }, [activeTab?.history, activeTabId]);
 
   // Focus CLI whenever the window/tab becomes active (after Suspense mount too).
@@ -112,8 +186,7 @@ export const TerminalApp: React.FC<Props> = ({ winId }) => {
     });
   };
 
-  const closeTab = (id: string, e?: React.MouseEvent) => {
-    e?.stopPropagation();
+  const closeTab = (id: string) => {
     if (tabs.length === 1) {
       closeWindow(winId);
       return;
@@ -132,246 +205,187 @@ export const TerminalApp: React.FC<Props> = ({ winId }) => {
 
   const runCommand = (raw: string, tabId: string) => {
     const command = raw.trim();
-    if (!command) return;
 
     // Side effects (FS, theme) run here, once; the setTerm updater below stays
     // pure because StrictMode invokes updaters twice.
     const tab = tabs.find((t) => t.id === tabId);
     if (!tab) return;
 
-    const promptLine = `${OS_USER.promptHost} ${pathString(tab.cwd)}>${command}`;
-    const parts = command.split(/\s+/);
-    const cmdName = parts[0].toLowerCase();
-    const args = parts.slice(1);
+    const { name: cmdName, rest } = parseCommand(command);
     const outputLines: ConsoleLine[] = [];
-    const cwdNode = getNodeByPath(tab.cwd);
+    const print = (...lines: string[]) =>
+      lines.forEach((text) => outputLines.push({ text, type: "output" }));
+    const fail = (text: string) => outputLines.push({ text, type: "error" });
+    const resolve = (input: string) => resolvePath(fs, tab.cwd, input, userPath());
     let nextCwd = tab.cwd;
     let clearScreen = false;
 
+    const remove = (input: string, only?: "file" | "dir") => {
+      const { flags, target } = splitFlags(input);
+      if (!target) return fail(BAD_SYNTAX);
+      const { path, node } = resolve(target);
+      if (!node) return fail(`${formatPath(path)} bulunamadı.`);
+      if (only === "dir" && node.type !== "dir") return fail("Dizin adı geçersiz.");
+      if (only === "file" && node.type === "dir") {
+        return fail(`"${node.name}" bir klasör. Klasörleri silmek için rd komutunu kullanın.`);
+      }
+      if (path.every((part, index) => tab.cwd[index] === part)) {
+        return fail("Bu klasörün içindeyken klasör silinemez. Önce cd .. ile çıkın.");
+      }
+      const recursive = flags.some((flag) => /^(\/s|-\w*r\w*)$/.test(flag));
+      if (node.type === "dir" && Object.keys(node.children ?? {}).length > 0 && !recursive) {
+        const example = only === "dir" ? "rd /s" : "rm -r";
+        return fail(`Dizin boş değil. İçindekilerle birlikte silmek için: ${example} "${node.name}"`);
+      }
+      const problem = deleteNode(path.slice(0, -1), path[path.length - 1], true);
+      if (problem) fail(problem);
+      else print(`"${node.name}" kalıcı olarak silindi.`);
+    };
+
     switch (cmdName) {
+      case "":
+        break;
+
       case "clear":
       case "cls":
         clearScreen = true;
         break;
 
       case "help":
-        outputLines.push({
-          text: "Windows Terminal \u2014 kullan\u0131labilir komutlar:",
-          type: "output",
-        });
-        outputLines.push({ text: "  help            Komut listesi", type: "output" });
-        outputLines.push({ text: "  ls / dir        Klas\u00f6r i\u00e7eri\u011fi", type: "output" });
-        outputLines.push({
-          text: "  cd <klas\u00f6r>     Klas\u00f6r de\u011fi\u015ftir (.. destekli)",
-          type: "output",
-        });
-        outputLines.push({ text: "  pwd             Aktif yol", type: "output" });
-        outputLines.push({ text: "  mkdir <ad>      Klas\u00f6r olu\u015ftur", type: "output" });
-        outputLines.push({ text: "  echo <metin>    Metin yaz", type: "output" });
-        outputLines.push({ text: "  cat <dosya>     Dosya oku", type: "output" });
-        outputLines.push({ text: "  rm <ad>         Sil", type: "output" });
-        outputLines.push({ text: "  whoami          Kullan\u0131c\u0131", type: "output" });
-        outputLines.push({ text: "  hostname        Bilgisayar ad\u0131", type: "output" });
-        outputLines.push({ text: "  theme           A\u00e7\u0131k/Koyu tema", type: "output" });
-        outputLines.push({ text: "  neofetch        Sistem bilgisi", type: "output" });
-        outputLines.push({ text: "  clear / cls     Ekran\u0131 temizle", type: "output" });
+        print(...HELP.map(([usage, text]) => `  ${usage.padEnd(20)}${text}`));
         break;
 
       case "echo":
-        outputLines.push({ text: args.join(" "), type: "output" });
+        print(rest);
         break;
 
       case "whoami":
-        outputLines.push({
-          text: `${OS_USER.hostname}\\${OS_USER.folderName}`.toLowerCase(),
-          type: "output",
-        });
+        print(`${OS_USER.hostname}\\${OS_USER.folderName}`.toLowerCase());
         break;
 
       case "hostname":
-        outputLines.push({ text: OS_USER.hostname, type: "output" });
+        print(OS_USER.hostname);
+        break;
+
+      case "ver":
+        print(VERSION_LINE);
         break;
 
       case "pwd":
-        outputLines.push({ text: pathString(tab.cwd), type: "output" });
+        print(formatPath(tab.cwd));
         break;
+
+      case "exit":
+        closeTab(tabId);
+        return;
 
       case "theme":
         toggleTheme();
-        outputLines.push({
-          text: `Tema de\u011fi\u015ftirildi. Aktif: ${theme === "dark" ? "Ayd\u0131nl\u0131k" : "Karanl\u0131k"}`,
-          type: "output",
-        });
+        print(`Tema değiştirildi: ${theme === "dark" ? "Açık" : "Koyu"}`);
         break;
 
       case "ls":
-      case "dir":
-        if (cwdNode?.children) {
-          const names = Object.keys(cwdNode.children);
-          if (names.length === 0) {
-            outputLines.push({ text: "Klas\u00f6r bo\u015f.", type: "output" });
-          } else {
-            outputLines.push({
-              text: ` Directory of ${pathString(tab.cwd)}`,
-              type: "output",
-            });
-            outputLines.push({ text: "", type: "output" });
-            names.forEach((name) => {
-              const node = cwdNode.children![name];
-              const dateStr = new Date(node.updatedAt).toLocaleDateString("tr-TR");
-              const indicator =
-                node.type === "dir"
-                  ? "<DIR>     "
-                  : node.type === "app" || node.type === "shortcut"
-                    ? "<LINK>    "
-                    : "          ";
-              outputLines.push({
-                text: `${dateStr}  ${indicator}${name}`,
-                type: "output",
-              });
-            });
-          }
-        } else {
-          outputLines.push({ text: "Klas\u00f6r okunamad\u0131.", type: "error" });
-        }
-        break;
-
-      case "cd": {
-        const dest = args.join(" ");
-        if (!dest) {
-          outputLines.push({ text: pathString(tab.cwd), type: "output" });
-        } else if (dest === "..") {
-          if (tab.cwd.length > 1) nextCwd = tab.cwd.slice(0, -1);
-        } else if (cwdNode?.children?.[dest]) {
-          const sub = cwdNode.children[dest];
-          if (sub.type === "dir") {
-            nextCwd = [...tab.cwd, dest];
-          } else {
-            outputLines.push({
-              text: `Hata: "${dest}" bir klas\u00f6r de\u011fil.`,
-              type: "error",
-            });
-          }
-        } else {
-          outputLines.push({
-            text: `Hata: "${dest}" klas\u00f6r\u00fc bulunamad\u0131.`,
-            type: "error",
-          });
-        }
+      case "dir": {
+        const { path, node } = resolve(splitFlags(rest).target);
+        if (!node) fail(rest ? "Dosya Bulunamadı" : PATH_NOT_FOUND);
+        else if (node.type === "dir") print(...listFolder(path, Object.values(node.children ?? {})));
+        else print(...listFolder(path.slice(0, -1), [node]));
         break;
       }
 
+      case "cd":
+      case "chdir": {
+        const { target } = splitFlags(rest);
+        const { path, node } = resolve(target);
+        if (!target) print(formatPath(tab.cwd));
+        else if (!node) fail(path.length === 1 ? "Sistem belirtilen sürücüyü bulamıyor." : PATH_NOT_FOUND);
+        else if (node.type !== "dir") fail("Dizin adı geçersiz.");
+        else nextCwd = path;
+        break;
+      }
+
+      case "md":
       case "mkdir": {
-        const name = args.join(" ");
-        if (!name) {
-          outputLines.push({
-            text: "Hata: Klas\u00f6r ad\u0131 gerekli (mkdir <ad>).",
-            type: "error",
-          });
-        } else if (cwdNode?.children?.[name]) {
-          outputLines.push({
-            text: `Hata: "${name}" zaten mevcut.`,
-            type: "error",
-          });
-        } else {
-          createDirectory(tab.cwd, name);
-          outputLines.push({
-            text: `"${name}" klas\u00f6r\u00fc olu\u015fturuldu.`,
-            type: "output",
-          });
+        const { target } = splitFlags(rest);
+        if (!target) {
+          fail(BAD_SYNTAX);
+          break;
         }
+        const { path, node } = resolve(target);
+        if (node) {
+          fail(`${formatPath(path)} alt dizini veya dosyası zaten var.`);
+          break;
+        }
+        // Like cmd, also creates the missing folders on the way.
+        let depth = path.length - 1;
+        while (depth > 0 && !getNodeByPath(path.slice(0, depth))) depth -= 1;
+        const missing = path.slice(depth);
+        const parentPath = path.slice(0, depth);
+        const cwdExists = getNodeByPath(tab.cwd)?.type === "dir";
+        if (depth === 0 || !cwdExists || getNodeByPath(parentPath)?.type !== "dir") {
+          fail(PATH_NOT_FOUND);
+          break;
+        }
+        const problem = missing
+          .map((name, index) => nameProblem(fs, path.slice(0, depth + index), name))
+          .find(Boolean);
+        if (problem) {
+          fail(problem);
+          break;
+        }
+        missing.forEach((name, index) => createDirectory(path.slice(0, depth + index), name));
+        print(`${formatPath(path)} klasörü oluşturuldu.`);
         break;
       }
 
-      case "rm": {
-        const name = args.join(" ");
-        if (!name) {
-          outputLines.push({
-            text: "Hata: Silinecek \u00f6\u011fe ad\u0131 gerekli (rm <ad>).",
-            type: "error",
-          });
-        } else if (cwdNode?.children?.[name]) {
-          deleteNode(tab.cwd, name);
-          outputLines.push({ text: `"${name}" silindi.`, type: "output" });
-        } else {
-          outputLines.push({
-            text: `Hata: "${name}" bulunamad\u0131.`,
-            type: "error",
-          });
-        }
+      case "del":
+      case "erase":
+        remove(rest, "file");
         break;
-      }
 
+      case "rd":
+      case "rmdir":
+        remove(rest, "dir");
+        break;
+
+      case "rm":
+        remove(rest);
+        break;
+
+      case "type":
       case "cat": {
-        const filename = args.join(" ");
-        if (!filename) {
-          outputLines.push({
-            text: "Hata: Dosya adi gerekli (cat <dosya>).",
-            type: "error",
-          });
-        } else if (cwdNode?.children?.[filename]) {
-          const fileNode = cwdNode.children[filename];
-          if (fileNode.type === "file") {
-            outputLines.push({
-              text: fileNode.content || "(Bo\u015f Dosya)",
-              type: "output",
-            });
-          } else {
-            outputLines.push({
-              text: `Hata: "${filename}" bir dosya de\u011fil.`,
-              type: "error",
-            });
-          }
-        } else {
-          outputLines.push({
-            text: `Hata: "${filename}" bulunamad\u0131.`,
-            type: "error",
-          });
-        }
+        const { node } = resolve(rest);
+        if (!rest) fail(BAD_SYNTAX);
+        else if (!node) fail("Sistem belirtilen dosyayı bulamıyor.");
+        else if (node.type !== "file") fail(`"${node.name}" bir metin dosyası değil.`);
+        else if (node.content?.startsWith("data:")) {
+          fail(`"${node.name}" bir metin dosyası değil. Açmak için Dosya Gezgini'ni kullanın.`);
+        } else print(node.content || "(Boş dosya)");
         break;
       }
 
       case "neofetch": {
-        const host = OS_USER.promptHost;
-        const pad = (s: string) => s.padEnd(28, " ");
-        const art = [
-          "      MMMMMMMMMMMMMMMMMMMMMMMM",
-          "      M       MMMMMMM        M",
-          "      M       M     M        M",
-          "      M       M     M        M",
-          "      M       MMMMMMM        M",
-          "      MMMMMMMMMMMMMMMMMMMMMMMM",
-          "             M        M",
-          "             M        M",
-          "      MMMMMMMMMMMMMMMMMMMMMMMM",
-          "      M                      M",
-        ];
         const info = [
-          host,
-          "---------------------",
-          `OS: Windows 11 Pro x86_64`,
-          `Host: ${OS_USER.hostname}`,
-          `User: ${OS_USER.displayName}`,
-          `Shell: Windows Terminal`,
-          `CPU: AMD Ryzen 9 5900X`,
-          `Memory: 32 GB`,
-          `Resolution: ${window.innerWidth}x${window.innerHeight}`,
-          `Theme: ${theme.toUpperCase()}`,
+          OS_USER.promptHost,
+          "-".repeat(OS_USER.promptHost.length),
+          `Sistem: ${SYSTEM_INFO.os} ${SYSTEM_INFO.version}`,
+          `Bilgisayar: ${OS_USER.hostname}`,
+          `İşlemci: ${SYSTEM_INFO.cpuShort}`,
+          `Ekran kartı: ${SYSTEM_INFO.gpuShort}`,
+          `Bellek: ${SYSTEM_INFO.ramGB} GB ${SYSTEM_INFO.ramType}`,
+          `Çözünürlük: ${window.innerWidth}x${window.innerHeight}`,
+          `Tema: ${theme === "dark" ? "Koyu" : "Açık"}`,
         ];
-        art.forEach((line, i) => {
-          outputLines.push({
-            text: `${pad(line)}  ${info[i] ?? ""}`,
-            type: "output",
-          });
-        });
+        info.forEach((text, index) =>
+          outputLines.push({ text: `   ${text}`, logo: WINDOWS_LOGO[index], type: "output" }),
+        );
         break;
       }
 
       default:
-        outputLines.push({
-          text: `'${cmdName}' tan\u0131nmad\u0131. "help" yaz\u0131n.`,
-          type: "error",
-        });
+        fail(
+          `'${cmdName}' iç ya da dış komut, çalıştırılabilir program ya da toplu iş dosyası olarak tanınmıyor.`,
+        );
     }
 
     setTerm((prev) => ({
@@ -384,12 +398,12 @@ export const TerminalApp: React.FC<Props> = ({ winId }) => {
                 ? []
                 : [
                     ...t.history,
-                    { text: promptLine, type: "input" },
+                    { text: command, cwd: formatPath(tab.cwd), type: "input" },
                     ...outputLines,
                   ],
               cwd: nextCwd,
               inputVal: "",
-              cmdHistory: [...t.cmdHistory, command],
+              cmdHistory: command ? [...t.cmdHistory, command] : t.cmdHistory,
               cmdHistoryIndex: -1,
             }
           : t,
@@ -433,19 +447,28 @@ export const TerminalApp: React.FC<Props> = ({ winId }) => {
     } else if (e.key === "l" && e.ctrlKey) {
       e.preventDefault();
       patchTab(activeTab.id, { history: [] });
-    } else if (e.key === "t" && e.ctrlKey && e.shiftKey) {
+    }
+  };
+
+  const handleTabShortcut = (e: React.KeyboardEvent) => {
+    if (!e.ctrlKey || !e.shiftKey) return;
+    // With Shift held, e.key is the capital letter.
+    const key = e.key.toLowerCase();
+    if (key === "t") {
       e.preventDefault();
       addTab();
-    } else if (e.key === "w" && e.ctrlKey && e.shiftKey) {
+    } else if (key === "w") {
       e.preventDefault();
-      closeTab(activeTab.id);
+      closeTab(activeTabId);
     }
   };
 
   const focusInput = (e?: React.MouseEvent) => {
     // Don't steal focus from tab/window chrome buttons
     const t = e?.target as HTMLElement | undefined;
-    if (t?.closest("button, .wt-tab-close, a, input")) return;
+    if (t?.closest("button, a, input")) return;
+    // …nor drop the text the user has just selected in the output.
+    if (window.getSelection()?.toString()) return;
     inputRef.current?.focus({ preventScroll: true });
   };
 
@@ -455,52 +478,48 @@ export const TerminalApp: React.FC<Props> = ({ winId }) => {
     <div
       className="wt-root"
       data-win-id={winId}
-      onMouseDown={(e) => {
-        // Keep keyboard focus on the CLI when clicking the body
-        const t = e.target as HTMLElement;
-        if (!t.closest("button, .wt-tab-close, a, input, .wt-win-btn")) {
-          // defer so Window focus lands first
-          queueMicrotask(() => inputRef.current?.focus({ preventScroll: true }));
-        }
-      }}
       onClick={focusInput}
+      onKeyDown={handleTabShortcut}
     >
-      <div className="wt-tabstrip wt-caption-drag">
+      <div
+        className="wt-tabstrip wt-caption-drag"
+        onMouseDown={(e) => {
+          // Dragging or clicking the caption leaves the caret in the prompt.
+          if (!(e.target as HTMLElement).closest("button")) e.preventDefault();
+        }}
+      >
         <div className="wt-tabs">
           {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              className={`wt-tab ${tab.id === activeTabId ? "active" : ""}`}
-              onClick={(e) => {
-                e.stopPropagation();
-                setActiveTabId(tab.id);
-              }}
-              title={tab.title}
-            >
-              <span className="wt-tab-icon">
-                <AppWindowIcon appId="cmd" size={14} />
-              </span>
-              <span className="wt-tab-title">{tab.title}</span>
-              <span
+            <div key={tab.id} className={`wt-tab ${tab.id === activeTabId ? "active" : ""}`}>
+              <button
+                type="button"
+                className="wt-tab-select"
+                aria-current={tab.id === activeTabId}
+                onClick={() => setActiveTabId(tab.id)}
+                title={tab.title}
+              >
+                <span className="wt-tab-icon">
+                  <AppWindowIcon appId="cmd" size={14} />
+                </span>
+                <span className="wt-tab-title">{tab.title}</span>
+              </button>
+              <button
+                type="button"
                 className="wt-tab-close"
-                role="button"
-                tabIndex={-1}
-                onClick={(e) => closeTab(tab.id, e)}
+                onClick={() => closeTab(tab.id)}
+                aria-label={`${tab.title} sekmesini kapat`}
                 title="Sekmeyi kapat"
               >
                 <X size={11} strokeWidth={2.25} />
-              </span>
-            </button>
+              </button>
+            </div>
           ))}
           <button
             type="button"
             className="wt-new-tab"
-            onClick={(e) => {
-              e.stopPropagation();
-              addTab();
-            }}
-            title="Yeni sekme (Ctrl+Shift+T)"
+            onClick={addTab}
+            aria-label="Yeni sekme"
+            title="Yeni sekme"
           >
             <Plus size={14} strokeWidth={2.25} />
           </button>
@@ -522,7 +541,7 @@ export const TerminalApp: React.FC<Props> = ({ winId }) => {
           <button
             type="button"
             className="wt-win-btn"
-            title={isMaximized ? "A\u015fa\u011f\u0131 Ekran" : "Ekran\u0131 Kapla"}
+            title={isMaximized ? "Önceki Boyut" : "Ekranı Kapla"}
             onClick={() => maximizeWindow(winId)}
           >
             {isMaximized ? <CaptionRestoreGlyph /> : <CaptionMaximizeGlyph />}
@@ -538,25 +557,27 @@ export const TerminalApp: React.FC<Props> = ({ winId }) => {
         </div>
       </div>
 
-      <div className="wt-body">
-        <div className="wt-history" aria-live="polite">
+      <div className="wt-body" ref={bodyRef}>
+        <div className="wt-history" role="log">
           {activeTab.history.map((line, idx) => (
             <div key={idx} className={`wt-line type-${line.type}`}>
               {line.type === "input" ? (
-                <PromptLine full={line.text} host={OS_USER.promptHost} />
+                <>
+                  <Prompt cwd={line.cwd ?? ""} />
+                  {line.text}
+                </>
               ) : (
-                line.text
+                <>
+                  {line.logo && <span className="wt-logo">{line.logo}</span>}
+                  {line.text}
+                </>
               )}
             </div>
           ))}
-          <div ref={outputEndRef} />
         </div>
 
         <form onSubmit={handleSubmit} className="wt-input-row">
-          <span className="wt-prompt-host">{OS_USER.promptHost}</span>
-          <span className="wt-prompt-sep"> </span>
-          <span className="wt-prompt-path">{pathString(activeTab.cwd)}</span>
-          <span className="wt-prompt-gt">&gt;</span>
+          <Prompt cwd={formatPath(activeTab.cwd)} />
           <input
             ref={inputRef}
             type="text"
@@ -581,34 +602,12 @@ export const TerminalApp: React.FC<Props> = ({ winId }) => {
   );
 };
 
-/** Colorize stored input lines that start with host prompt. */
-const PromptLine: React.FC<{ full: string; host: string }> = ({
-  full,
-  host,
-}) => {
-  if (!full.startsWith(host)) {
-    return <>{full}</>;
-  }
-  const rest = full.slice(host.length);
-  const gt = rest.lastIndexOf(">");
-  if (gt < 0) {
-    return (
-      <>
-        <span className="wt-prompt-host">{host}</span>
-        {rest}
-      </>
-    );
-  }
-  const pathPart = rest.slice(0, gt);
-  const cmd = rest.slice(gt + 1);
-  return (
-    <>
-      <span className="wt-prompt-host">{host}</span>
-      <span className="wt-prompt-path">{pathPart}</span>
-      <span className="wt-prompt-gt">&gt;</span>
-      <span className="wt-cmd-text">{cmd}</span>
-    </>
-  );
-};
+const Prompt: React.FC<{ cwd: string }> = ({ cwd }) => (
+  <span className="wt-prompt">
+    <span className="wt-prompt-host">{OS_USER.promptHost}</span>{" "}
+    <span className="wt-prompt-path">{cwd}</span>
+    <span className="wt-prompt-gt">&gt;</span>
+  </span>
+);
 
 export default TerminalApp;

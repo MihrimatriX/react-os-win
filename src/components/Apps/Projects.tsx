@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ExternalLink, FolderOpen, Globe } from "../Common/FluentIcons";
 import { useWindow } from "../../context/WindowContext";
 import { useFS } from "../../context/FSContext";
-import { readBrowserBookmarks } from "../../browserBookmarks";
+import { githubRepoKey, readBrowserBookmarks } from "../../browserBookmarks";
 import {
   collectProjectCards,
   hostLabel,
@@ -197,9 +197,7 @@ const PhotonFireworks: React.FC<{ active: boolean }> = ({ active }) => {
 export const ProjectsApp: React.FC = () => {
   const { openApp } = useWindow();
   const { getDesktopNodes } = useFS();
-  const [brokenPreviews, setBrokenPreviews] = useState<Record<string, true>>(
-    {},
-  );
+  const [brokenImages, setBrokenImages] = useState<ReadonlySet<string>>(new Set());
   const [hoverPhoton, setHoverPhoton] = useState(false);
 
   const projects = useMemo(
@@ -207,17 +205,16 @@ export const ProjectsApp: React.FC = () => {
     [getDesktopNodes],
   );
 
-  /** Photon: real browser GitHub tab — not in-OS Edge. Other cards keep in-OS Edge. */
+  /** Without a live site, the GitHub page opens in the real browser. */
   const openProject = (project: ProjectCard) => {
-    if (project.specialEffect === "photon") {
-      const githubUrl = project.githubUrl ?? project.url;
-      window.open(githubUrl, "_blank", "noopener");
+    if (githubRepoKey(project.url)) {
+      window.open(project.url, "_blank", "noopener");
       return;
     }
     openApp("edge", { url: project.url });
   };
 
-  /** Real browser new tab (Edge/Chrome) — not in-OS Edge window. */
+  /** Real browser tab, not the in-OS Chrome window. */
   const openGithub = (project: ProjectCard, e: React.MouseEvent) => {
     e.stopPropagation();
     e.preventDefault();
@@ -232,12 +229,12 @@ export const ProjectsApp: React.FC = () => {
     window.open(project.url, "_blank", "noopener,noreferrer");
   };
 
-  const previewSrc = (project: ProjectCard) => {
-    if (brokenPreviews[project.id]) {
-      return project.previewFallback ?? project.preview;
-    }
-    return project.preview ?? project.previewFallback;
-  };
+  const markBroken = (src: string) =>
+    setBrokenImages((prev) => new Set(prev).add(src));
+
+  /** Undefined leaves the plain gradient. */
+  const previewSrc = ({ preview }: ProjectCard) =>
+    preview && !brokenImages.has(preview) ? preview : undefined;
 
   const onCardMove = (e: React.MouseEvent<HTMLElement>) => {
     const card = e.currentTarget;
@@ -268,7 +265,7 @@ export const ProjectsApp: React.FC = () => {
           <div>
             <h1 className="projects-title">Projelerim</h1>
             <p className="projects-subtitle">
-              Masaüstü kısayolları ve tarayıcı yer imleri · {projects.length}{" "}
+              Masaüstü kısayolları ve Chrome yer işaretleri · {projects.length}{" "}
               proje
             </p>
           </div>
@@ -279,7 +276,7 @@ export const ProjectsApp: React.FC = () => {
           <p className="projects-intro-text">
             Full-stack .NET ve React geliştiricisi. Bu koleksiyon, canlıya alınan
             web uygulamalarımı ve freelance işlerimi — e-ticaret, bileşen
-            kütüphanesi, gerçek zamanlı oyun, pomodoro, video analizi, klinik site, su arıtma, tarayıcıda çalışan işletim sistemleri (Windows 11, XP, 8.1, macOS, Ubuntu, Android, iPhone), Windows masaüstü uygulamaları, .NET / Spring backend API'leri ve Photon Engine (C++ path tracer) — tek bakışta toplar. Karttaki önizlemeye tıklayarak siteyi açın;
+            kütüphanesi, gerçek zamanlı oyun, pomodoro, video analizi, klinik ve su arıtma siteleri, tarayıcıda çalışan işletim sistemleri (Windows 11, XP, 8.1, macOS, Ubuntu, Android, iPhone), Windows masaüstü uygulamaları, .NET / Spring backend API'leri ve Photon Engine (C++ path tracer) — tek bakışta toplar. Karttaki önizlemeye tıklayarak siteyi açın;
             GitHub veya site bağlantısından kaynağa / canlıya gidin.
           </p>
         </section>
@@ -288,8 +285,8 @@ export const ProjectsApp: React.FC = () => {
 
       {projects.length === 0 ? (
         <div className="projects-empty" role="status">
-          Henüz proje kısayolu yok. Masaüstüne web kısayolu ekleyin veya Chrome
-          yer imlerini güncelleyin.
+          Henüz proje yok. Chrome'da bir siteye yer işareti eklediğinizde burada
+          görünür.
         </div>
       ) : (
         <div className="projects-grid" role="list">
@@ -327,7 +324,7 @@ export const ProjectsApp: React.FC = () => {
                   className="projects-card-main"
                   onClick={() => openProject(project)}
                   aria-label={
-                    isPhoton
+                    githubRepoKey(project.url)
                       ? `${project.name} GitHub deposunu yeni sekmede aç`
                       : `${project.name} sitesini aç`
                   }
@@ -339,17 +336,7 @@ export const ProjectsApp: React.FC = () => {
                         alt=""
                         className="projects-card-preview-img"
                         loading="lazy"
-                        onError={() => {
-                          if (
-                            project.previewFallback &&
-                            !brokenPreviews[project.id]
-                          ) {
-                            setBrokenPreviews((prev) => ({
-                              ...prev,
-                              [project.id]: true,
-                            }));
-                          }
-                        }}
+                        onError={() => markBroken(src)}
                       />
                     ) : (
                       <div className="projects-card-preview-fallback" />
@@ -357,18 +344,19 @@ export const ProjectsApp: React.FC = () => {
                     <div className="projects-card-scrim" />
                     <div className="projects-card-fore">
                       <div className="projects-card-icon-wrap">
-                        <img
-                          src={project.icon}
-                          alt=""
-                          className="projects-card-icon"
-                          width={56}
-                          height={56}
-                          loading="lazy"
-                          onError={(e) => {
-                            (e.currentTarget as HTMLImageElement).src =
-                              `${import.meta.env.BASE_URL}icons/chrome.svg`;
-                          }}
-                        />
+                        {brokenImages.has(project.icon) ? (
+                          <Globe size={48} className="projects-card-icon-fallback" />
+                        ) : (
+                          <img
+                            src={project.icon}
+                            alt=""
+                            className="projects-card-icon"
+                            width={56}
+                            height={56}
+                            loading="lazy"
+                            onError={() => markBroken(project.icon)}
+                          />
+                        )}
                       </div>
                       <div className="projects-card-body">
                         <span className="projects-card-name">{project.name}</span>

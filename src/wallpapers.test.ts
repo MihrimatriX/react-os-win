@@ -24,16 +24,14 @@ describe("wallpapers", () => {
     expect(resolveInitialWallpaper(null)).toBe(LIVE_WALLPAPER_ID);
   });
 
-  it("preserves saved static and live choices", () => {
+  it("preserves saved choices, now from the shipped copy", () => {
     expect(resolveInitialWallpaper(LIVE_WALLPAPER_ID)).toBe(LIVE_WALLPAPER_ID);
     expect(resolveInitialWallpaper("/wallpaper.png")).toBe("/wallpaper.png");
     expect(
       resolveInitialWallpaper(
         "https://images.unsplash.com/photo-1620121692029-d088224ddc74?w=1920&q=80",
       ),
-    ).toBe(
-      "https://images.unsplash.com/photo-1620121692029-d088224ddc74?w=1920&q=80",
-    );
+    ).toBe("/wallpapers/gece.webp");
   });
 
   it("keeps a photo set as wallpaper (data URL) across reloads", () => {

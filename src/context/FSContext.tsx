@@ -9,6 +9,7 @@ import React, {
 import {
   desktopInnerHeight,
   nextFreeSlot,
+  arrangeNewDesktop,
 } from "../components/Desktop/desktopGrid";
 import {
   faviconUrl,
@@ -21,14 +22,26 @@ import {
 } from "../browserBookmarks";
 import { OS_USER, userPath } from "../osUser";
 import {
+  RECYCLE_BIN,
+  RECYCLE_BIN_APP_ID,
   cloneTree,
   createNodeInTree,
+  ensureRecycleBin,
   getParentNode,
+  nameProblem,
+  protectionProblem,
+  removeNodeInTree,
   renameNodeInTree,
+  restoreNodeInTree,
+  transferProblem,
+  trashNodeInTree,
   uniqueNodeName,
 } from "../vfs/vfsOps";
+import { VFS_VERSION, migrateVfs } from "../vfs/vfsMigrations";
+import { BUNDLED_PHOTOS } from "../wallpapers";
 
 const DESKTOP_PATH = userPath("Desktop");
+const VERSION_KEY = "win11_vfs_version";
 
 export type NodeType = "file" | "dir" | "app" | "shortcut";
 
@@ -39,6 +52,8 @@ export interface VFSNode {
   appId?: string; // App key (e.g. 'notepad', 'edge') for shortcuts
   url?: string; // Target URL for browser shortcuts
   iconUrl?: string; // Optional favicon for browser shortcuts
+  target?: string[]; // Folder a (non-web) shortcut opens
+  trashed?: { name: string; from: string[]; at: string }; // Set while in the recycle bin
   children?: { [name: string]: VFSNode }; // Subnodes for directories
   x?: number; // Custom desktop X coordinate (if located on Desktop)
   y?: number; // Custom desktop Y coordinate (if located on Desktop)
@@ -62,14 +77,21 @@ export interface FSContextType {
   ) => string;
   createUniqueDirectory: (path: string[], name: string) => string;
   upsertWebShortcut: (name: string, url: string, iconUrl?: string) => void;
-  renameNode: (path: string[], oldName: string, newName: string) => void;
+  /** Returns why the item cannot be renamed, or null once it has been. */
+  renameNode: (path: string[], oldName: string, newName: string) => string | null;
   transferNode: (
     sourcePath: string[],
     name: string,
     destinationPath: string[],
     action: "copy" | "move",
-  ) => void;
-  deleteNode: (path: string[], name: string) => void;
+  ) => string | null;
+  /**
+   * Moves an item to the recycle bin, or deletes it for good when asked to (or
+   * when it is in the bin already). Returns why it cannot, or null on success.
+   */
+  deleteNode: (path: string[], name: string, permanent?: boolean) => string | null;
+  restoreFromRecycleBin: (name: string) => void;
+  emptyRecycleBin: () => void;
   updateFileContent: (path: string[], name: string, content: string) => void;
   updateNodePosition: (name: string, x: number, y: number) => void;
   updateNodePositions: (positions: Record<string, { x: number; y: number }>) => void;
@@ -83,9 +105,11 @@ const pathsEqual = (left: string[], right: string[]) =>
   left.length === right.length &&
   left.every((segment, index) => segment === right[index]);
 
-const pathStartsWith = (path: string[], prefix: string[]) =>
-  path.length >= prefix.length &&
-  prefix.every((segment, index) => segment === path[index]);
+/** "rapor.txt" pasted next to itself becomes "rapor - Kopya.txt". */
+const copyName = (name: string) => {
+  const dot = name.lastIndexOf(".");
+  return dot > 0 ? `${name.slice(0, dot)} - Kopya${name.slice(dot)}` : `${name} - Kopya`;
+};
 
 const normalizeShortcutUrl = (value: string) => {
   try {
@@ -106,7 +130,10 @@ const ensureBrowserShortcuts = (
   if (!desktop.children) desktop.children = {};
 
   for (const node of Object.values(desktop.children)) {
-    if (node.type === "shortcut" && node.url) node.url = migrateLegacyUrl(node.url);
+    if (node.type !== "shortcut" || !node.url) continue;
+    node.url = migrateLegacyUrl(node.url);
+    // Icons are derived from the address, so saved desktops get new logos too.
+    node.iconUrl = faviconUrl(node.url) || node.iconUrl;
   }
 
   for (const bookmark of bookmarks) {
@@ -117,15 +144,7 @@ const ensureBrowserShortcuts = (
         node.type === "shortcut" &&
         normalizeShortcutUrl(node.url || "") === url,
     );
-    if (existing) {
-      const nextIcon = faviconUrl(url);
-      if (nextIcon && existing.iconUrl !== nextIcon) {
-        existing.iconUrl = nextIcon;
-      } else if (!existing.iconUrl && nextIcon) {
-        existing.iconUrl = nextIcon;
-      }
-      continue;
-    }
+    if (existing) continue;
 
     const requestedName = webShortcutName(bookmark.name, url);
     const finalName = uniqueNodeName(desktop.children, requestedName);
@@ -230,39 +249,31 @@ const initialFS: VFSNode = {
                     "Geri Dönüşüm Kutusu": {
                       name: "Geri Dönüşüm Kutusu",
                       type: "app",
-                      appId: "explorer",
+                      appId: RECYCLE_BIN_APP_ID,
                       x: 120,
                       y: 240,
                       updatedAt: new Date().toISOString(),
                     },
                     Belgeler: {
                       name: "Belgeler",
-                      type: "dir",
-                      children: {},
+                      type: "shortcut",
+                      target: userPath("Documents"),
                       x: 220,
                       y: 20,
                       updatedAt: new Date().toISOString(),
                     },
                     İndirilenler: {
                       name: "İndirilenler",
-                      type: "dir",
-                      children: {},
+                      type: "shortcut",
+                      target: userPath("Downloads"),
                       x: 220,
                       y: 130,
                       updatedAt: new Date().toISOString(),
                     },
                     Resimler: {
                       name: "Resimler",
-                      type: "dir",
-                      children: {
-                        "Doğa.png": {
-                          name: "Doğa.png",
-                          type: "file",
-                          content:
-                            "https://images.unsplash.com/photo-1604871000636-074fa5117945?w=1920&q=80",
-                          updatedAt: new Date().toISOString(),
-                        },
-                      },
+                      type: "shortcut",
+                      target: userPath("Pictures"),
                       x: 220,
                       y: 240,
                       updatedAt: new Date().toISOString(),
@@ -381,15 +392,17 @@ const initialFS: VFSNode = {
                   name: "Pictures",
                   type: "dir",
                   updatedAt: new Date().toISOString(),
-                  children: {
-                    "Doğa.png": {
-                      name: "Doğa.png",
-                      type: "file",
-                      content:
-                        "https://images.unsplash.com/photo-1604871000636-074fa5117945?w=1920&q=80",
-                      updatedAt: new Date().toISOString(),
-                    },
-                  },
+                  children: Object.fromEntries(
+                    BUNDLED_PHOTOS.map(({ name, url }) => [
+                      `${name}.webp`,
+                      {
+                        name: `${name}.webp`,
+                        type: "file" as const,
+                        content: url,
+                        updatedAt: new Date().toISOString(),
+                      },
+                    ]),
+                  ),
                 },
               },
             },
@@ -407,103 +420,9 @@ export const FSProvider: React.FC<{ children: React.ReactNode }> = ({
     const saved = localStorage.getItem("win11_vfs");
     if (saved) {
       try {
-        const parsed = JSON.parse(saved);
-        // Migration: Rename legacy home folders → current OS_USER
-        const cDrive = parsed.children?.["C:"];
-        const usersDir = cDrive?.children?.["Users"];
-        const homeName = OS_USER.folderName;
-        for (const legacy of ["Mirus", "User", "JohnDoe"]) {
-          if (
-            legacy !== homeName &&
-            usersDir?.children?.[legacy] &&
-            !usersDir.children[homeName]
-          ) {
-            const node = usersDir.children[legacy];
-            node.name = homeName;
-            usersDir.children[homeName] = node;
-            delete usersDir.children[legacy];
-          } else if (legacy !== homeName && usersDir?.children?.[legacy]) {
-            delete usersDir.children[legacy];
-          }
-        }
-        // Migration: Ensure 'MSI BIOS' and other new app icons are on the Desktop
-        const desktopDir = usersDir?.children?.[homeName]?.children?.["Desktop"];
-        if (desktopDir && desktopDir.children) {
-          // Rename Edge Tarayıcı to Google Chrome if it exists
-          if (desktopDir.children["Edge Tarayıcı"]) {
-            const oldNode = desktopDir.children["Edge Tarayıcı"];
-            oldNode.name = "Google Chrome";
-            desktopDir.children["Google Chrome"] = oldNode;
-            delete desktopDir.children["Edge Tarayıcı"];
-          }
-          // Remove unnecessary text files if they exist
-          if (desktopDir.children["Beni Oku.txt"])
-            delete desktopDir.children["Beni Oku.txt"];
-          if (desktopDir.children["Yapılacaklar Listesi.txt"])
-            delete desktopDir.children["Yapılacaklar Listesi.txt"];
-          if (desktopDir.children["Sistem Notları.txt"])
-            delete desktopDir.children["Sistem Notları.txt"];
-          if (!desktopDir.children["Google Chrome"]) {
-            desktopDir.children["Google Chrome"] = {
-              name: "Google Chrome",
-              type: "app",
-              appId: "edge",
-              x: 20,
-              y: 130,
-              updatedAt: new Date().toISOString(),
-            };
-          }
-          if (!desktopDir.children["MSI BIOS"]) {
-            desktopDir.children["MSI BIOS"] = {
-              name: "MSI BIOS",
-              type: "app",
-              appId: "bios",
-              x: 520,
-              y: 130,
-              updatedAt: new Date().toISOString(),
-            };
-          }
-          if (!desktopDir.children["Görev Yöneticisi"]) {
-            desktopDir.children["Görev Yöneticisi"] = {
-              name: "Görev Yöneticisi",
-              type: "app",
-              appId: "taskmgr",
-              x: 420,
-              y: 350,
-              updatedAt: new Date().toISOString(),
-            };
-          }
-          if (!desktopDir.children["Free Download Manager"]) {
-            desktopDir.children["Free Download Manager"] = {
-              name: "Free Download Manager",
-              type: "app",
-              appId: "fdm",
-              x: 520,
-              y: 240,
-              updatedAt: new Date().toISOString(),
-            };
-          }
-          if (!desktopDir.children["Torrent İstemcisi"]) {
-            desktopDir.children["Torrent İstemcisi"] = {
-              name: "Torrent İstemcisi",
-              type: "app",
-              appId: "torrent",
-              x: 520,
-              y: 350,
-              updatedAt: new Date().toISOString(),
-            };
-          }
-          if (!desktopDir.children["Projelerim"]) {
-            desktopDir.children["Projelerim"] = {
-              name: "Projelerim",
-              type: "app",
-              appId: "projects",
-              x: 320,
-              y: 20,
-              updatedAt: new Date().toISOString(),
-            };
-          }
-        }
+        const parsed: VFSNode = JSON.parse(saved);
+        migrateVfs(parsed, Number(localStorage.getItem(VERSION_KEY)) || 0);
+        ensureRecycleBin(parsed);
         // Only never-offered defaults: a shortcut the user deleted stays deleted.
         ensureBrowserShortcuts(parsed, unseenDefaultBookmarks());
         return parsed;
@@ -515,10 +434,19 @@ export const FSProvider: React.FC<{ children: React.ReactNode }> = ({
       }
     }
     const fresh = cloneTree(initialFS);
+    ensureRecycleBin(fresh);
     ensureBrowserShortcuts(fresh, readBrowserBookmarks());
+    arrangeNewDesktop(
+      Object.values(getParentNode(fresh, DESKTOP_PATH)?.children ?? {}),
+      window.innerWidth,
+      desktopInnerHeight(),
+    );
     return fresh;
   });
+  // Readers get the current tree both while rendering and in commands that go
+  // on after a question was answered, so this cannot wait for an effect.
   const fsRef = useRef(fs);
+  // eslint-disable-next-line react-hooks/refs
   fsRef.current = fs;
 
   // Defaults now have their bookmark + desktop shortcut; mark them offered so
@@ -535,6 +463,8 @@ export const FSProvider: React.FC<{ children: React.ReactNode }> = ({
   useEffect(() => {
     try {
       localStorage.setItem("win11_vfs", JSON.stringify(fs));
+      // After the tree, so a failed save is migrated again next time.
+      localStorage.setItem(VERSION_KEY, String(VFS_VERSION));
     } catch (error) {
       console.error("VFS kaydedilemedi; depolama alanı dolmuş olabilir", error);
       window.dispatchEvent(new CustomEvent("vfs-storage-error"));
@@ -666,7 +596,11 @@ export const FSProvider: React.FC<{ children: React.ReactNode }> = ({
   );
 
   const renameNode = (path: string[], oldName: string, newName: string) => {
-    setFs((prevFs) => renameNodeInTree(prevFs, path, oldName, newName));
+    const problem =
+      protectionProblem(fsRef.current, path, oldName, "rename") ??
+      nameProblem(fsRef.current, path, newName, oldName);
+    if (!problem) setFs((prevFs) => renameNodeInTree(prevFs, path, oldName, newName));
+    return problem;
   };
 
   const transferNode = (
@@ -675,27 +609,26 @@ export const FSProvider: React.FC<{ children: React.ReactNode }> = ({
     destinationPath: string[],
     action: "copy" | "move",
   ) => {
-    if (action === "move" && pathsEqual(sourcePath, destinationPath)) return;
+    if (action === "move" && pathsEqual(sourcePath, destinationPath)) return null;
+    const problem = transferProblem(fsRef.current, sourcePath, name, destinationPath, action);
+    if (problem) return problem;
     setFs((prevFs) => {
+      if (transferProblem(prevFs, sourcePath, name, destinationPath, action)) return prevFs;
       const newFs = cloneTree(prevFs);
       const sourceParent = getParentNode(newFs, sourcePath);
       const destination = getParentNode(newFs, destinationPath);
       const source = sourceParent?.children?.[name];
-      if (
-        !sourceParent?.children ||
-        !source ||
-        destination?.type !== "dir" ||
-        (source.type === "dir" &&
-          pathStartsWith(destinationPath, [...sourcePath, name]))
-      ) {
-        return prevFs;
-      }
+      if (!sourceParent?.children || !source || !destination) return prevFs;
 
       if (!destination.children) destination.children = {};
-      const finalName = uniqueNodeName(destination.children, name);
+      const finalName = uniqueNodeName(
+        destination.children,
+        pathsEqual(sourcePath, destinationPath) ? copyName(source.trashed?.name ?? name) : (source.trashed?.name ?? name),
+      );
       const transferred = cloneTree(source);
       transferred.name = finalName;
-      transferred.updatedAt = new Date().toISOString();
+      delete transferred.trashed;
+      if (action === "copy") transferred.updatedAt = new Date().toISOString();
 
       if (pathsEqual(destinationPath, DESKTOP_PATH)) {
         const coords = nextFreeSlot(
@@ -713,17 +646,37 @@ export const FSProvider: React.FC<{ children: React.ReactNode }> = ({
       if (action === "move") delete sourceParent.children[name];
       return newFs;
     });
+    return null;
   };
 
   // Delete folder or file
-  const deleteNode = (path: string[], name: string) => {
+  const deleteNode = (path: string[], name: string, permanent = false) => {
+    const problem = protectionProblem(fsRef.current, path, name, "delete");
+    if (problem) return problem;
+    const forGood = permanent || path[0] === RECYCLE_BIN;
+    setFs((prevFs) => (forGood ? removeNodeInTree : trashNodeInTree)(prevFs, path, name));
+    return null;
+  };
+
+  const restoreFromRecycleBin = (name: string) => {
     setFs((prevFs) => {
-      const newFs = cloneTree(prevFs);
-      const parent = getParentNode(newFs, path);
-      if (parent && parent.children && parent.children[name]) {
-        delete parent.children[name];
-      }
-      return newFs;
+      const from = prevFs.children?.[RECYCLE_BIN]?.children?.[name]?.trashed?.from;
+      const next = restoreNodeInTree(prevFs, name);
+      if (!from || !pathsEqual(from, DESKTOP_PATH)) return next;
+      // Its old cell may be taken by now.
+      const icons = Object.values(getParentNode(next, DESKTOP_PATH)?.children ?? {});
+      const restored = icons.find((node) => node.x === undefined && node.y === undefined);
+      if (restored) Object.assign(restored, nextFreeSlot(icons, desktopInnerHeight()));
+      return next;
+    });
+  };
+
+  const emptyRecycleBin = () => {
+    setFs((prevFs) => {
+      if (!Object.keys(prevFs.children?.[RECYCLE_BIN]?.children ?? {}).length) return prevFs;
+      const next = cloneTree(prevFs);
+      next.children![RECYCLE_BIN].children = {};
+      return next;
     });
   };
 
@@ -766,14 +719,12 @@ export const FSProvider: React.FC<{ children: React.ReactNode }> = ({
       const newFs = cloneTree(prevFs);
       const nextDesktop = getParentNode(newFs, DESKTOP_PATH);
       if (!nextDesktop?.children) return prevFs;
-      const now = new Date().toISOString();
       for (const name of Object.keys(positions)) {
         const node = nextDesktop.children[name];
         const next = positions[name];
         if (node) {
           node.x = next.x;
           node.y = next.y;
-          node.updatedAt = now;
         }
       }
       return newFs;
@@ -800,6 +751,8 @@ export const FSProvider: React.FC<{ children: React.ReactNode }> = ({
         renameNode,
         transferNode,
         deleteNode,
+        restoreFromRecycleBin,
+        emptyRecycleBin,
         updateFileContent,
         updateNodePosition,
         updateNodePositions,

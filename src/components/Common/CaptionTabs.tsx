@@ -64,6 +64,8 @@ export const CaptionTabs: React.FC<Props> = ({
                 const step = event.key === "ArrowRight" ? 1 : -1;
                 const next = tabs[(index + step + tabs.length) % tabs.length];
                 onSelect(next.id);
+                const strip = event.currentTarget.parentElement;
+                (strip?.children[tabs.indexOf(next)] as HTMLElement | undefined)?.focus();
               }
             }}
           >

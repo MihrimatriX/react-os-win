@@ -1,12 +1,15 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useCloseGuard } from "../../closeGuards";
 import { useFS } from "../../context/FSContext";
-import { useWindow } from "../../context/WindowContext";
+import { documentKey, useWindow } from "../../context/WindowContext";
+import { osAlert, osAskSave, osConfirm } from "../../dialogs";
 import { userPath } from "../../osUser";
+import { osSaveAs } from "../../saveAs";
 import CaptionTabs from "../Common/CaptionTabs";
 import { NotepadIcon } from "../Common/Win11Icons";
 import { ChevronDown, ChevronUp, Dismiss, Replace } from "../Common/FluentIcons";
 import { MenuBar, type MenuDef } from "./notepad/MenuBar";
-import { caretPosition, findMatch, replaceAll } from "./notepad/textSearch";
+import { caretPosition, findMatch, isMatch, replaceAll } from "./notepad/textSearch";
 import "./notepad.css";
 
 const DEFAULT_DESKTOP_PATH = userPath("Desktop");
@@ -34,8 +37,8 @@ interface Doc {
 let docSeq = 0;
 const newDocId = () => `doc-${Date.now().toString(36)}-${docSeq++}`;
 
-const docTitle = (doc: Doc) =>
-  doc.fileName ?? UNTITLED;
+const docTitle = (doc: Doc) => doc.fileName ?? UNTITLED;
+const isDirty = (doc: Doc) => doc.content !== doc.savedContent;
 
 export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
   const { createFile, updateFileContent, getNodeByPath } = useFS();
@@ -58,6 +61,16 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
   const [activeId, setActiveId] = useState(() => docs[0].id);
   const [lastParams, setLastParams] = useState(params);
   const active = docs.find((doc) => doc.id === activeId) ?? docs[0];
+
+  const patchDoc = (id: string, patch: Partial<Doc>) =>
+    setDocs((prev) => prev.map((doc) => (doc.id === id ? { ...doc, ...patch } : doc)));
+
+  // A file saved elsewhere (Terminal, VS Code) shows its new text here, unless
+  // there are edits to lose; saving those asks first.
+  const onDisk = active.fileName ? getNodeByPath([...active.filePath, active.fileName]) : null;
+  if (onDisk?.type === "file" && !isDirty(active) && (onDisk.content ?? "") !== active.savedContent) {
+    patchDoc(active.id, { content: onDisk.content ?? "", savedContent: onDisk.content ?? "" });
+  }
 
   // Opening a file into an existing Notepad window selects or adds its tab.
   if (params !== lastParams) {
@@ -90,15 +103,29 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
   const [query, setQuery] = useState("");
   const [replacement, setReplacement] = useState("");
   const [matchCase, setMatchCase] = useState(false);
-  const [notFound, setNotFound] = useState(false);
-  const [saveAsFor, setSaveAsFor] = useState<string | null>(null);
-  const [saveNameInput, setSaveNameInput] = useState("");
+  const [findStatus, setFindStatus] = useState<{ text: string; failed: boolean } | null>(null);
 
+  /** The found text while the find box has the focus; browsers hide the
+      selection of a text box without it. */
+  const [found, setFound] = useState<{
+    docId: string;
+    start: number;
+    end: number;
+    top: number;
+    left: number;
+    width: number;
+  } | null>(null);
+
+  const containerRef = useRef<HTMLDivElement>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const [findFocusTick, setFindFocusTick] = useState(0);
   const findInputRef = useRef<HTMLInputElement>(null);
 
   const title = `${docTitle(active)} - Not Defteri`;
+  // Tells the shell which files are open, so opening one finds its tab.
+  const openKeys = JSON.stringify(
+    docs.flatMap((doc) => (doc.fileName ? [documentKey(doc.filePath, doc.fileName)] : [])),
+  );
   useEffect(() => {
     updateWindowMeta(winId, {
       title,
@@ -106,8 +133,9 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
         fileName: active.fileName ?? undefined,
         filePath: active.filePath,
       },
+      openDocuments: JSON.parse(openKeys),
     });
-  }, [winId, title, active.fileName, active.filePath, updateWindowMeta]);
+  }, [winId, title, active.fileName, active.filePath, openKeys, updateWindowMeta]);
 
   useEffect(() => {
     editorRef.current?.focus();
@@ -119,9 +147,6 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
     findInputRef.current?.focus();
     findInputRef.current?.select();
   }, [findFocusTick]);
-
-  const patchDoc = (id: string, patch: Partial<Doc>) =>
-    setDocs((prev) => prev.map((doc) => (doc.id === id ? { ...doc, ...patch } : doc)));
 
   const updateCaret = () => {
     const el = editorRef.current;
@@ -135,26 +160,36 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
     setActiveId(doc.id);
   };
 
-  const closeTab = (id: string) => {
+  /** Asks about unsaved changes; true when the document may go. */
+  const mayDiscard = async (doc: Doc) => {
+    if (!isDirty(doc)) return true;
+    setActiveId(doc.id);
+    const answer = await osAskSave("Not Defteri", docTitle(doc));
+    return answer === "save" ? save(doc) : answer === "discard";
+  };
+
+  const closeTab = async (id: string) => {
     const doc = docs.find((item) => item.id === id);
     if (!doc) return;
-    if (
-      doc.content !== doc.savedContent &&
-      !window.confirm(`"${docTitle(doc)}" içindeki değişiklikler kaydedilmedi. Yine de kapatılsın mı?`)
-    ) {
-      return;
-    }
-    const rest = docs.filter((item) => item.id !== id);
-    if (rest.length === 0) {
+    if (docs.length === 1) {
+      // The window's own guard asks.
       closeWindow(winId);
       return;
     }
-    if (id === activeId) {
-      const index = docs.findIndex((item) => item.id === id);
-      setActiveId(rest[Math.min(index, rest.length - 1)].id);
-    }
-    setDocs(rest);
+    if (!(await mayDiscard(doc))) return;
+    const index = docs.indexOf(doc);
+    const rest = docs.filter((item) => item !== doc);
+    setDocs((prev) => prev.filter((item) => item.id !== id));
+    setActiveId((current) => (current === id ? rest[Math.min(index, rest.length - 1)].id : current));
   };
+
+  useCloseGuard(winId, {
+    isDirty: () => docs.some(isDirty),
+    confirmClose: async () => {
+      for (const doc of docs) if (!(await mayDiscard(doc))) return false;
+      return true;
+    },
+  });
 
   const cycleTab = (step: 1 | -1) => {
     const index = docs.findIndex((doc) => doc.id === activeId);
@@ -162,44 +197,49 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
   };
 
   // ── File ────────────────────────────────────────────────────────────────
-  const save = (doc: Doc = active, saveAs = false) => {
-    const gone =
-      doc.fileName !== null &&
-      getNodeByPath([...doc.filePath, doc.fileName])?.type !== "file";
-    if (saveAs || doc.fileName === null || gone) {
-      if (getNodeByPath(doc.filePath)?.type !== "dir") {
-        patchDoc(doc.id, { filePath: DEFAULT_DESKTOP_PATH });
+  /** Resolves true once the document is on disk. */
+  const save = async (doc: Doc = active, saveAs = false): Promise<boolean> => {
+    const file = doc.fileName ? getNodeByPath([...doc.filePath, doc.fileName]) : null;
+    if (!saveAs && doc.fileName && file?.type === "file") {
+      const changedElsewhere = (file.content ?? "") !== doc.savedContent;
+      if (
+        changedElsewhere &&
+        !(await osConfirm({
+          title: "Not Defteri",
+          body: `"${doc.fileName}" bu sekmede açıldıktan sonra başka bir uygulamada değiştirildi. Üzerine yazılsın mı?`,
+          confirmLabel: "Üzerine yaz",
+        }))
+      ) {
+        return false;
       }
-      setSaveNameInput(doc.fileName ?? `${UNTITLED}.txt`);
-      setSaveAsFor(doc.id);
-      return;
+      updateFileContent(doc.filePath, doc.fileName, doc.content);
+      patchDoc(doc.id, { savedContent: doc.content });
+      return true;
     }
-    updateFileContent(doc.filePath, doc.fileName!, doc.content);
-    patchDoc(doc.id, { savedContent: doc.content });
+
+    const target = await osSaveAs({
+      name: doc.fileName ?? `${UNTITLED}.txt`,
+      folder: doc.filePath,
+      extension: ".txt",
+      getNodeByPath,
+    });
+    if (!target) return false;
+    if (target.exists) updateFileContent(target.path, target.name, doc.content);
+    else createFile(target.path, target.name, doc.content);
+    patchDoc(doc.id, {
+      fileName: target.name,
+      filePath: target.path,
+      savedContent: doc.content,
+    });
+    return true;
   };
 
-  const confirmSaveAs = (event: React.FormEvent) => {
-    event.preventDefault();
-    const doc = docs.find((item) => item.id === saveAsFor);
-    if (!doc || !saveNameInput.trim()) return;
-    let finalName = saveNameInput.trim();
-    if (!finalName.toLocaleLowerCase("tr-TR").endsWith(".txt")) finalName += ".txt";
-
-    const existing = getNodeByPath([...doc.filePath, finalName]);
-    if (existing && existing.type !== "file") {
-      window.alert(`"${finalName}" adında bir klasör veya kısayol zaten var.`);
-      return;
+  const saveAll = async () => {
+    for (const doc of docs) {
+      if (!isDirty(doc)) continue;
+      setActiveId(doc.id);
+      if (!(await save(doc))) return;
     }
-    if (
-      existing &&
-      !window.confirm(`"${finalName}" zaten var. Mevcut dosyanın üzerine yazılsın mı?`)
-    ) {
-      return;
-    }
-    if (existing) updateFileContent(doc.filePath, finalName, doc.content);
-    else createFile(doc.filePath, finalName, doc.content);
-    patchDoc(doc.id, { fileName: finalName, savedContent: doc.content });
-    setSaveAsFor(null);
   };
 
   // ── Edit ────────────────────────────────────────────────────────────────
@@ -222,7 +262,10 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
       const text = await navigator.clipboard.readText();
       if (text) insertText(text);
     } catch {
-      /* clipboard read blocked: nothing to paste */
+      void osAlert(
+        "Yapıştırılamadı",
+        "Tarayıcı panoyu okumaya izin vermedi. Ctrl+V ile yapıştırabilirsiniz.",
+      );
     }
   };
 
@@ -237,36 +280,66 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
     const selected = el ? el.value.slice(el.selectionStart, el.selectionEnd) : "";
     if (selected && !selected.includes("\n")) setQuery(selected);
     setFind({ open: true, replace });
-    setNotFound(false);
+    setFindStatus(null);
     setFindFocusTick((n) => n + 1);
+  };
+
+  const closeFind = () => {
+    setFind({ open: false, replace: false });
+    editorRef.current?.focus();
   };
 
   const findNext = (backwards = false) => {
     const el = editorRef.current;
-    if (!el || !query) return;
+    if (!el) return;
+    if (!query) return openFind(false);
     const from = backwards ? el.selectionStart : el.selectionEnd;
     const match = findMatch(el.value, query, from, { matchCase, backwards });
-    setNotFound(!match);
+    setFindStatus(match ? null : { text: `"${query}" bulunamadı`, failed: true });
     if (!match) return;
-    el.focus();
+    const opener = document.activeElement;
+    // Focusing scrolls the match into view and paints the selection.
+    el.blur();
     el.setSelectionRange(match.start, match.end);
+    el.focus();
     updateCaret();
+    // Typing in the find box goes on there: Enter must not replace the match.
+    if (opener instanceof HTMLElement && opener.closest(".notepad-find")) {
+      opener.focus();
+      setFound({
+        docId: active.id,
+        ...match,
+        top: el.scrollTop,
+        left: el.scrollLeft,
+        width: el.clientWidth,
+      });
+    }
   };
 
   const replaceOne = () => {
     const el = editorRef.current;
     if (!el || !query) return;
-    const selected = el.value.slice(el.selectionStart, el.selectionEnd);
-    const same = matchCase
-      ? selected === query
-      : selected.toLocaleLowerCase("tr-TR") === query.toLocaleLowerCase("tr-TR");
-    if (same) insertText(replacement);
+    const opener = document.activeElement;
+    if (isMatch(el.value.slice(el.selectionStart, el.selectionEnd), query, matchCase)) {
+      insertText(replacement);
+      if (opener instanceof HTMLElement) opener.focus();
+    }
     findNext();
   };
 
   const replaceEverything = () => {
-    const next = replaceAll(active.content, query, replacement, matchCase);
-    if (next !== active.content) patchDoc(active.id, { content: next });
+    if (!query) return;
+    const { text, count } = replaceAll(active.content, query, replacement, matchCase);
+    if (count > 0) {
+      withEditor((el) => {
+        el.select();
+        document.execCommand("insertText", false, text);
+      });
+    }
+    setFindStatus({
+      text: count > 0 ? `${count} öğe değiştirildi` : `"${query}" bulunamadı`,
+      failed: count === 0,
+    });
   };
 
   const setZoomStep = (step: 1 | -1 | 0) => {
@@ -276,51 +349,74 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
     setZoom(next);
   };
 
-  const dirty = active.content !== active.savedContent;
+  // React's wheel listener is passive, so the browser would zoom the page too.
+  const onZoomWheel = useEffectEvent((event: WheelEvent) => {
+    if (!event.ctrlKey) return;
+    event.preventDefault();
+    setZoomStep(event.deltaY < 0 ? 1 : -1);
+  });
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) return;
+    const listener = (event: WheelEvent) => onZoomWheel(event);
+    container.addEventListener("wheel", listener, { passive: false });
+    return () => container.removeEventListener("wheel", listener);
+  }, []);
 
+  // Shortcuts the browser keeps for itself (Ctrl+N, Ctrl+W…) are not promised.
   const menus: MenuDef[] = [
     {
       label: "Dosya",
-      items: [
-        { label: "Yeni sekme", shortcut: "Ctrl+N", onClick: newTab },
-        { label: "Yeni pencere", shortcut: "Ctrl+Shift+N", onClick: () => openApp("notepad", {}) },
-        { separator: true },
-        { label: "Kaydet", shortcut: "Ctrl+S", onClick: () => save() },
-        { label: "Farklı kaydet", shortcut: "Ctrl+Shift+S", onClick: () => save(active, true) },
-        { label: "Tümünü kaydet", shortcut: "Ctrl+Alt+S", onClick: () => docs.forEach((doc) => save(doc)) },
-        { separator: true },
-        { label: "Sekmeyi kapat", shortcut: "Ctrl+W", onClick: () => closeTab(active.id) },
-        { label: "Pencereyi kapat", shortcut: "Ctrl+Shift+W", onClick: () => closeWindow(winId) },
+      entries: [
+        { label: "Yeni sekme", onSelect: newTab },
+        { label: "Yeni pencere", onSelect: () => openApp("notepad", {}) },
+        "separator",
+        { label: "Kaydet", shortcut: "Ctrl+S", onSelect: () => void save() },
+        { label: "Farklı kaydet", shortcut: "Ctrl+Shift+S", onSelect: () => void save(active, true) },
+        {
+          label: "Tümünü kaydet",
+          shortcut: "Ctrl+Alt+S",
+          disabled: !docs.some(isDirty),
+          onSelect: () => void saveAll(),
+        },
+        "separator",
+        { label: "Sekmeyi kapat", onSelect: () => void closeTab(active.id) },
+        { label: "Pencereyi kapat", onSelect: () => closeWindow(winId) },
       ],
     },
     {
       label: "Düzen",
-      items: [
-        { label: "Geri al", shortcut: "Ctrl+Z", onClick: () => withEditor(() => document.execCommand("undo")) },
-        { separator: true },
-        { label: "Kes", shortcut: "Ctrl+X", onClick: () => withEditor(() => document.execCommand("cut")) },
-        { label: "Kopyala", shortcut: "Ctrl+C", onClick: () => withEditor(() => document.execCommand("copy")) },
-        { label: "Yapıştır", shortcut: "Ctrl+V", onClick: () => void pasteText() },
-        { label: "Sil", shortcut: "Del", onClick: () => withEditor(() => document.execCommand("delete")) },
-        { separator: true },
-        { label: "Bul", shortcut: "Ctrl+F", onClick: () => openFind(false) },
-        { label: "Sonrakini bul", shortcut: "F3", onClick: () => findNext() },
-        { label: "Öncekini bul", shortcut: "Shift+F3", onClick: () => findNext(true) },
-        { label: "Değiştir", shortcut: "Ctrl+H", onClick: () => openFind(true) },
-        { separator: true },
-        { label: "Tümünü seç", shortcut: "Ctrl+A", onClick: () => withEditor((el) => el.select()) },
-        { label: "Saat/Tarih", shortcut: "F5", onClick: insertDateTime },
+      entries: [
+        { label: "Geri al", shortcut: "Ctrl+Z", onSelect: () => withEditor(() => document.execCommand("undo")) },
+        { label: "Yinele", shortcut: "Ctrl+Y", onSelect: () => withEditor(() => document.execCommand("redo")) },
+        "separator",
+        { label: "Kes", shortcut: "Ctrl+X", onSelect: () => withEditor(() => document.execCommand("cut")) },
+        { label: "Kopyala", shortcut: "Ctrl+C", onSelect: () => withEditor(() => document.execCommand("copy")) },
+        { label: "Yapıştır", shortcut: "Ctrl+V", onSelect: () => void pasteText() },
+        {
+          label: "Sil",
+          shortcut: "Del",
+          onSelect: () => withEditor(() => document.execCommand("forwardDelete")),
+        },
+        "separator",
+        { label: "Bul", shortcut: "Ctrl+F", onSelect: () => openFind(false) },
+        { label: "Sonrakini bul", shortcut: "F3", onSelect: () => findNext() },
+        { label: "Öncekini bul", shortcut: "Shift+F3", onSelect: () => findNext(true) },
+        { label: "Değiştir", shortcut: "Ctrl+H", onSelect: () => openFind(true) },
+        "separator",
+        { label: "Tümünü seç", shortcut: "Ctrl+A", onSelect: () => withEditor((el) => el.select()) },
+        { label: "Saat/Tarih", shortcut: "F5", onSelect: insertDateTime },
       ],
     },
     {
       label: "Görünüm",
-      items: [
-        { label: "Yakınlaştır", shortcut: "Ctrl+Artı", onClick: () => setZoomStep(1) },
-        { label: "Uzaklaştır", shortcut: "Ctrl+Eksi", onClick: () => setZoomStep(-1) },
-        { label: "Varsayılan yakınlaştırmayı geri yükle", shortcut: "Ctrl+0", onClick: () => setZoomStep(0) },
-        { separator: true },
-        { label: "Durum çubuğu", checked: statusBar, onClick: () => setStatusBar((v) => !v) },
-        { label: "Sözcük kaydırma", checked: wordWrap, onClick: () => setWordWrap((v) => !v) },
+      entries: [
+        { label: "Yakınlaştır", shortcut: "Ctrl+Artı", onSelect: () => setZoomStep(1) },
+        { label: "Uzaklaştır", shortcut: "Ctrl+Eksi", onSelect: () => setZoomStep(-1) },
+        { label: "Varsayılan yakınlaştırma", shortcut: "Ctrl+0", onSelect: () => setZoomStep(0) },
+        "separator",
+        { label: "Durum çubuğu", checked: statusBar, onSelect: () => setStatusBar((v) => !v) },
+        { label: "Sözcük kaydırma", checked: wordWrap, onSelect: () => setWordWrap((v) => !v) },
       ],
     },
   ];
@@ -335,17 +431,12 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
     };
     if (event.key === "F3") return run(() => findNext(event.shiftKey));
     if (event.key === "F5") return run(insertDateTime);
-    if (event.key === "Escape" && find.open) {
-      return run(() => {
-        setFind({ open: false, replace: false });
-        editorRef.current?.focus();
-      });
-    }
+    if (event.key === "Escape" && find.open) return run(closeFind);
     if (!ctrl) return;
-    if (key === "s") return run(() => (event.altKey ? docs.forEach((doc) => save(doc)) : save(active, event.shiftKey)));
+    if (key === "s") return run(() => void (event.altKey ? saveAll() : save(active, event.shiftKey)));
     if (key === "n" && event.shiftKey) return run(() => openApp("notepad", {}));
     if (key === "n" || key === "t") return run(newTab);
-    if (key === "w") return run(() => (event.shiftKey ? closeWindow(winId) : closeTab(active.id)));
+    if (key === "w") return run(() => (event.shiftKey ? closeWindow(winId) : void closeTab(active.id)));
     if (key === "tab") return run(() => cycleTab(event.shiftKey ? -1 : 1));
     if (key === "f") return run(() => openFind(false));
     if (key === "h") return run(() => openFind(true));
@@ -354,20 +445,18 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
     if (key === "0") return run(() => setZoomStep(0));
   };
 
-  const saveAsDoc = docs.find((doc) => doc.id === saveAsFor);
-
   return (
-    <div className="notepad-container" onKeyDown={handleKeyDown}>
+    <div className="notepad-container" ref={containerRef} onKeyDown={handleKeyDown}>
       <CaptionTabs
         tabs={docs.map((doc) => ({
           id: doc.id,
           title: docTitle(doc),
           icon: <NotepadIcon size={16} />,
-          dirty: doc.content !== doc.savedContent,
+          dirty: isDirty(doc),
         }))}
         activeId={active.id}
         onSelect={setActiveId}
-        onClose={closeTab}
+        onClose={(id) => void closeTab(id)}
         onNew={newTab}
         newLabel="Yeni sekme ekle"
       />
@@ -380,7 +469,8 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
             className="notepad-find"
             role="search"
             onKeyDown={(event) => {
-              if (event.key === "Enter") {
+              // Enter on a button presses that button.
+              if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
                 event.preventDefault();
                 findNext(event.shiftKey);
               }
@@ -399,11 +489,12 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
               <div className="notepad-find-row">
                 <input
                   ref={findInputRef}
-                  className={`np-input${notFound ? " not-found" : ""}`}
+                  className={`np-input${findStatus?.failed ? " not-found" : ""}`}
                   value={query}
                   onChange={(event) => {
                     setQuery(event.target.value);
-                    setNotFound(false);
+                    setFindStatus(null);
+                    setFound(null);
                   }}
                   placeholder="Bul"
                   aria-label="Bul"
@@ -419,6 +510,7 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
                   className={`np-icon-btn np-text-btn${matchCase ? " on" : ""}`}
                   aria-pressed={matchCase}
                   title="Büyük/küçük harf eşleştir"
+                  aria-label="Büyük/küçük harf eşleştir"
                   onClick={() => setMatchCase((v) => !v)}
                 >
                   Aa
@@ -427,10 +519,7 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
                   type="button"
                   className="np-icon-btn"
                   aria-label="Bul'u kapat"
-                  onClick={() => {
-                    setFind({ open: false, replace: false });
-                    editorRef.current?.focus();
-                  }}
+                  onClick={closeFind}
                 >
                   <Dismiss size={14} />
                 </button>
@@ -452,32 +541,57 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
                   </button>
                 </div>
               )}
-              {notFound && <div className="notepad-find-status">"{query}" bulunamadı</div>}
+              {findStatus && (
+                <div className="notepad-find-status" role="status">
+                  {findStatus.text}
+                </div>
+              )}
             </div>
           </div>
         )}
 
-        <textarea
-          key={active.id}
-          ref={editorRef}
-          className={`notepad-textarea${wordWrap ? "" : " no-wrap"}`}
-          style={{ fontSize: `${(14.67 * zoom) / 100}px` }}
-          value={active.content}
-          wrap={wordWrap ? "soft" : "off"}
-          spellCheck={false}
-          onChange={(event) => {
-            patchDoc(active.id, { content: event.target.value });
-            updateCaret();
-          }}
-          onSelect={updateCaret}
-          onKeyUp={updateCaret}
-          onClick={updateCaret}
-          onWheel={(event) => {
-            if (!event.ctrlKey) return;
-            setZoomStep(event.deltaY < 0 ? 1 : -1);
-          }}
-          aria-label={`${docTitle(active)} içeriği`}
-        />
+        {found?.docId === active.id && (
+          <div className="notepad-found" style={{ width: found.width }} aria-hidden="true">
+            <div
+              style={{
+                fontSize: `${(14.67 * zoom) / 100}px`,
+                whiteSpace: wordWrap ? "pre-wrap" : "pre",
+                transform: `translate(${-found.left}px, ${-found.top}px)`,
+              }}
+            >
+              {active.content.slice(0, found.start)}
+              <mark>{active.content.slice(found.start, found.end)}</mark>
+              {active.content.slice(found.end)}
+            </div>
+          </div>
+        )}
+        {/* One editor per tab, so each keeps its undo history and scroll position */}
+        {docs.map((doc) => (
+          <textarea
+            key={doc.id}
+            ref={doc.id === active.id ? editorRef : undefined}
+            hidden={doc.id !== active.id}
+            className={`notepad-textarea${wordWrap ? "" : " no-wrap"}`}
+            style={{ fontSize: `${(14.67 * zoom) / 100}px` }}
+            value={doc.content}
+            wrap={wordWrap ? "soft" : "off"}
+            spellCheck={false}
+            onChange={(event) => {
+              patchDoc(doc.id, { content: event.target.value });
+              updateCaret();
+              setFound(null);
+            }}
+            onFocus={() => setFound(null)}
+            onScroll={(event) => {
+              const { scrollTop: top, scrollLeft: left } = event.currentTarget;
+              setFound((current) => current && { ...current, top, left });
+            }}
+            onSelect={updateCaret}
+            onKeyUp={updateCaret}
+            onClick={updateCaret}
+            aria-label={`${docTitle(doc)} içeriği`}
+          />
+        ))}
       </div>
 
       {statusBar && (
@@ -490,54 +604,7 @@ export const NotepadApp: React.FC<NotepadProps> = ({ winId, params }) => {
           <span>%{zoom}</span>
           <span>Windows (CRLF)</span>
           <span>UTF-8</span>
-          {dirty && <span className="sr-only">Kaydedilmemiş değişiklikler</span>}
-        </div>
-      )}
-
-      {saveAsDoc && (
-        <div className="save-modal-overlay">
-          <div
-            className="save-modal glass"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="notepad-save-title"
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === "Escape") setSaveAsFor(null);
-            }}
-          >
-            <div className="save-modal-header">
-              <h3 id="notepad-save-title">Farklı kaydet</h3>
-              <button
-                className="save-modal-close"
-                onClick={() => setSaveAsFor(null)}
-                aria-label="Farklı kaydet penceresini kapat"
-              >
-                <Dismiss size={16} />
-              </button>
-            </div>
-            <form onSubmit={confirmSaveAs} className="save-modal-form">
-              <div className="save-input-row">
-                <label htmlFor="notepad-save-name">Dosya adı:</label>
-                <input
-                  id="notepad-save-name"
-                  type="text"
-                  value={saveNameInput}
-                  onChange={(event) => setSaveNameInput(event.target.value)}
-                  autoFocus
-                  required
-                />
-              </div>
-              <div className="save-modal-actions">
-                <button type="submit" className="btn-save">
-                  Kaydet
-                </button>
-                <button type="button" className="btn-cancel" onClick={() => setSaveAsFor(null)}>
-                  İptal
-                </button>
-              </div>
-            </form>
-          </div>
+          {isDirty(active) && <span className="sr-only">Kaydedilmemiş değişiklikler</span>}
         </div>
       )}
     </div>

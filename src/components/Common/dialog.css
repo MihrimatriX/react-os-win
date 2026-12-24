@@ -1,0 +1,163 @@
+/* WinUI ContentDialog: smoke layer, card, button row on its own surface */
+.os-dialog {
+  margin: auto;
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: auto;
+  color: var(--text-color);
+  background: #f9f9f9;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  border-radius: var(--overlay-corner-radius);
+  box-shadow:
+    0 32px 64px rgba(0, 0, 0, 0.28),
+    0 2px 21px rgba(0, 0, 0, 0.22);
+  animation: osDialogIn var(--duration-normal) var(--ease-decelerate);
+}
+
+[data-theme="dark"] .os-dialog {
+  background: #2b2b2b;
+  border-color: rgba(117, 117, 117, 0.4);
+}
+
+.os-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.3);
+  animation: fadeIn var(--duration-fast) linear;
+}
+
+@keyframes osDialogIn {
+  from {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+}
+
+.os-dialog-content {
+  padding: 24px;
+}
+
+.os-dialog h2 {
+  font-family: var(--font-family-display);
+  font-size: var(--type-subtitle);
+  line-height: var(--type-subtitle-lh);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.os-dialog p {
+  margin-top: 12px;
+  font-size: var(--type-body);
+  line-height: var(--type-body-lh);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.os-dialog-field {
+  display: grid;
+  gap: 6px;
+  margin-top: 16px;
+  font-size: var(--type-body);
+}
+
+.os-dialog-field input,
+.os-dialog-field select {
+  width: 100%;
+  height: 32px;
+  padding: 0 10px;
+  color: var(--text-color);
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-bottom-color: rgba(0, 0, 0, 0.45);
+  border-radius: var(--control-corner-radius);
+}
+
+[data-theme="dark"] .os-dialog-field input,
+[data-theme="dark"] .os-dialog-field select {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.09);
+  border-bottom-color: rgba(255, 255, 255, 0.55);
+}
+
+.os-dialog-field input:focus {
+  outline: none;
+  border-bottom-color: var(--accent-color);
+  box-shadow: inset 0 -1px 0 var(--accent-color);
+}
+
+.os-dialog-error {
+  color: #c42b1c;
+  font-size: var(--type-caption);
+}
+
+[data-theme="dark"] .os-dialog-error {
+  color: #ff99a4;
+}
+
+.os-dialog-buttons {
+  display: flex;
+  gap: 8px;
+  padding: 24px;
+  background: #f3f3f3;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+[data-theme="dark"] .os-dialog-buttons {
+  background: #202020;
+  border-top-color: rgba(0, 0, 0, 0.2);
+}
+
+.os-dialog-buttons button {
+  flex: 1;
+  min-height: 32px;
+  padding: 4px 12px;
+  font-size: var(--type-body);
+  color: var(--text-color);
+  background: rgba(255, 255, 255, 0.7);
+  border: 1px solid rgba(0, 0, 0, 0.1);
+  border-bottom-color: rgba(0, 0, 0, 0.2);
+  border-radius: var(--control-corner-radius);
+}
+
+/* A lone button keeps the right half, as in WinUI */
+.os-dialog-buttons button:only-child {
+  flex: 0 1 50%;
+  margin-left: auto;
+}
+
+[data-theme="dark"] .os-dialog-buttons button {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.07);
+}
+
+.os-dialog-buttons button:hover {
+  background: rgba(249, 249, 249, 0.5);
+}
+
+[data-theme="dark"] .os-dialog-buttons button:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.os-dialog-buttons button.primary,
+[data-theme="dark"] .os-dialog-buttons button.primary {
+  color: #ffffff;
+  background: var(--accent-color);
+  border-color: transparent;
+}
+
+[data-theme="dark"] .os-dialog-buttons button.primary {
+  color: #000000;
+}
+
+.os-dialog-buttons button.primary:hover {
+  background: color-mix(in srgb, var(--accent-color) 90%, transparent);
+}
+
+.os-dialog-buttons button:active {
+  opacity: 0.8;
+}
+
+/* The list itself is drawn by the browser on an opaque surface */
+[data-theme="dark"] .os-dialog-field option {
+  color: #ffffff;
+  background: #2b2b2b;
+}

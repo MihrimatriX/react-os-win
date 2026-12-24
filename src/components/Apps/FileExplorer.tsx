@@ -1,16 +1,10 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useWindow } from "../../context/WindowContext";
 import CaptionTabs from "../Common/CaptionTabs";
-import { Home } from "../Common/FluentIcons";
-import { ComputerIcon, FolderIcon } from "../Common/Win11Icons";
-import { ExplorerPane, type ClipboardState } from "./explorer/ExplorerPane";
-import {
-  HOME,
-  THIS_PC,
-  locationTitle,
-  type SortState,
-  type ViewMode,
-} from "./explorer/explorerModel";
+import { ExplorerPane } from "./explorer/ExplorerPane";
+import { PlaceIcon } from "./explorer/PlaceIcon";
+import type { SortState, ViewMode } from "./explorer/explorerModel";
+import { HOME, locationTitle, samePath } from "../../vfs/places";
 import "./fileexplorer.css";
 
 interface FileExplorerProps {
@@ -46,32 +40,28 @@ const readView = (): ViewMode => {
   return "large";
 };
 
-const tabIcon = (path: string[]) => {
-  if (path.length === 0) return <Home size={16} />;
-  if (path.length === 1 && path[0] === THIS_PC) return <ComputerIcon size={16} />;
-  return <FolderIcon size={16} />;
-};
-
 /**
  * Windows 11 File Explorer: caption tabs, each an independent pane with its
- * own history; clipboard, view and sort are shared across tabs.
+ * own history; view and sort are shared across tabs.
  */
 export const FileExplorerApp: React.FC<FileExplorerProps> = ({ winId, params }) => {
   const { updateWindowMeta, closeWindow } = useWindow();
   const [tabs, setTabs] = useState<ExplorerTab[]>(() => [makeTab(params?.initialPath ?? [])]);
   const [activeId, setActiveId] = useState(() => tabs[0].id);
   const [lastParams, setLastParams] = useState(params);
-  const [clipboard, setClipboard] = useState<ClipboardState | null>(null);
   const [view, setViewState] = useState<ViewMode>(readView);
   const [sort, setSort] = useState<SortState>({ key: "name", ascending: true });
   const [detailsPane, setDetailsPane] = useState(false);
 
-  // Opening a folder while Explorer is already open adds a tab for it.
+  // Opening a folder while Explorer is already open adds a tab for it, or
+  // goes to the tab that shows it.
   if (params !== lastParams) {
     setLastParams(params);
-    if (params?.initialPath) {
-      const tab = makeTab(params.initialPath);
-      setTabs((prev) => [...prev, tab]);
+    const path = params?.initialPath;
+    if (path) {
+      const open = tabs.find((tab) => samePath(tab.path, path));
+      const tab = open ?? makeTab(path);
+      if (!open) setTabs((prev) => [...prev, tab]);
       setActiveId(tab.id);
     }
   }
@@ -115,7 +105,7 @@ export const FileExplorerApp: React.FC<FileExplorerProps> = ({ winId, params }) 
     (path: string[]) =>
       setTabs((prev) => {
         const current = prev.find((tab) => tab.id === activeId);
-        if (!current || JSON.stringify(current.path) === JSON.stringify(path)) return prev;
+        if (!current || samePath(current.path, path)) return prev;
         return prev.map((tab) => (tab.id === activeId ? { ...tab, path } : tab));
       }),
     [activeId],
@@ -148,7 +138,7 @@ export const FileExplorerApp: React.FC<FileExplorerProps> = ({ winId, params }) 
         tabs={tabs.map((tab) => ({
           id: tab.id,
           title: locationTitle(tab.path),
-          icon: tabIcon(tab.path),
+          icon: <PlaceIcon path={tab.path} size={16} />,
         }))}
         activeId={active.id}
         onSelect={setActiveId}
@@ -161,8 +151,6 @@ export const FileExplorerApp: React.FC<FileExplorerProps> = ({ winId, params }) 
           key={tab.id}
           initialPath={tab.initialPath}
           isActive={tab.id === active.id}
-          clipboard={clipboard}
-          setClipboard={setClipboard}
           view={view}
           setView={setView}
           sort={sort}

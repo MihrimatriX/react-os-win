@@ -3,7 +3,7 @@
 Tarayıcıda çalışan, **Windows 11 masaüstünü** uçtan uca simüle eden tam ekran web uygulaması. MSI BIOS POST ekranından başlayarak kilit ekranı, masaüstü, pencere yönetimi, görev çubuğu ve onlarca yerleşik uygulama sunar.
 
 [![React](https://img.shields.io/badge/React-19-61dafb)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-6-3178c6)](https://www.typescriptlang.org/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-7-3178c6)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-8-646cff)](https://vitejs.dev/)
 
 ---
@@ -14,23 +14,23 @@ Tarayıcıda çalışan, **Windows 11 masaüstünü** uçtan uca simüle eden ta
 
 | MSI BIOS POST | Kilit ekranı |
 |:---:|:---:|
-| <img src="docs/screenshots/bios.png" alt="MSI BIOS POST" width="420" /> | <img src="docs/screenshots/login.png" alt="Kilit ekranı" width="420" /> |
+| <img src="docs/screenshots/bios.webp" alt="MSI BIOS POST" width="420" /> | <img src="docs/screenshots/login.webp" alt="Kilit ekranı" width="420" /> |
 
 | Oturum açma paneli |
 |:---:|
-| <img src="docs/screenshots/login-panel.png" alt="Oturum açma paneli" width="420" /> |
+| <img src="docs/screenshots/login-panel.webp" alt="Oturum açma paneli" width="420" /> |
 
 ### Masaüstü ve Start Menü
 
 | Masaüstü | Start menü |
 |:---:|:---:|
-| <img src="docs/screenshots/desktop.png" alt="Masaüstü" width="420" /> | <img src="docs/screenshots/start-menu.png" alt="Start menü" width="420" /> |
+| <img src="docs/screenshots/desktop.webp" alt="Masaüstü" width="420" /> | <img src="docs/screenshots/start-menu.webp" alt="Start menü" width="420" /> |
 
 ### Uygulamalar
 
 | Dosya Gezgini + Google Chrome |
 |:---:|
-| <img src="docs/screenshots/apps.png" alt="Dosya Gezgini ve Chrome" width="640" /> |
+| <img src="docs/screenshots/apps.webp" alt="Dosya Gezgini ve Chrome" width="640" /> |
 
 ---
 
@@ -48,9 +48,10 @@ npm run dev
 - **Tam boot deneyimi** — MSI Click BIOS 5 POST → Windows yükleme → kilit/giriş ekranı
 - **Fluent / glassmorphism** — açık ve koyu tema, bulanık paneller, Windows 11 tarzı pencere kontrolleri
 - **Sanal dosya sistemi (VFS)** — masaüstü, belgeler, indirilenler; `localStorage` ile kalıcı
-- **Google Chrome simülasyonu** — UI adı Chrome; kodda `appId: "edge"` (tarihsel kimlik). Sekmeler, yer imleri, Google / YouTube / GitHub / Spotify / Discord / Steam mock siteleri
-- **18+ uygulama** — Dosya Gezgini, Not Defteri, Ayarlar, Terminal, VS Code, Paint, Görev Yöneticisi, Mağaza, Copilot ve daha fazlası
-- **Klavye kısayolları** — `Win`, `Win+D`, `Alt+F4`, BIOS'ta `DEL`
+- **Google Chrome simülasyonu** — sekmeler, geçmiş, yer işaretleri; gerçek siteleri çerçevede açar, buna izin vermeyen siteler için gerçek tarayıcıda açma düğmesi sunar. Kodda `appId: "edge"` (tarihsel kimlik)
+- **19 uygulama** — Dosya Gezgini, Not Defteri, Ayarlar, Terminal, VS Code, Paint, Görev Yöneticisi, Mağaza, Copilot ve daha fazlası
+- **Çalışan ayarlar** — vurgu rengi, gece ışığı, uçak modu, konum ve kamera izni, ekran okuyucusu, BIOS ayarları
+- **Klavye kısayolları** — `Win`, `Win+E`, `Win+Tab`, `Alt+Tab`, Gezgin'de `F2` / `Ctrl+C` / `Ctrl+V`, BIOS'ta `DEL`
 
 ---
 
@@ -59,9 +60,9 @@ npm run dev
 | Alan | Detay |
 |------|-------|
 | Framework | React 19 |
-| Dil | TypeScript |
+| Dil | TypeScript 7 (derleme) + TypeScript 6 API (ESLint) |
 | Derleyici | Vite 8 |
-| İkonlar | Lucide React + yerel `public/icons/` (Fluent / Icons8 / marka SVG) |
+| İkonlar | `@fluentui/react-icons` + yerel `public/icons/` (Fluent / Icons8 / marka SVG) |
 | Durum | React Context (`SystemContext`, `FSContext`, `WindowContext`) |
 | Kalıcılık | `localStorage` |
 | Tasarım | Fluent / Windows 11 glassmorphism |
@@ -70,22 +71,27 @@ npm run dev
 
 ## Kurulum
 
+Node.js 22.13+, 24 veya 26 gerekir (CI ve Docker 26 kullanır).
+
 ```bash
 npm install
 npm run dev      # Geliştirme sunucusu
 npm run build    # Production derlemesi
 npm run preview  # Derlenmiş sürümü önizleme
 npm run lint     # ESLint kontrolü
-npm test         # Vitest birim testleri (pencere reducer, VFS, masaüstü grid, …)
+npm run typecheck  # TypeScript 7 tip denetimi
+npm test         # Vitest birim testleri (pencere reducer, VFS, masaüstü grid, Gezgin, …)
 ```
+
+`typescript-eslint` henüz TypeScript 7'yi desteklemediği için `typescript` paketi `@typescript/typescript6` takma adıdır; derleme `@typescript/native` (TypeScript 7) ile yapılır. `npx tsc` TypeScript 6'yı çalıştırabilir, bu yüzden `npm run typecheck` kullanın.
 
 ---
 
 ## Boot & Giriş Akışı
 
-1. **MSI BIOS POST** (~4,5 sn) — Ryzen 9 5900X, 32 GB RAM, NVMe bilgileri; `DEL` ile BIOS kurulumu
-2. **Windows Yükleme** (~3 sn) — Windows 11 logosu ve spinner
-3. **Kilit & Giriş** — büyük saat, Türkçe tarih; tıklama/tuş ile giriş paneline geçiş
+1. **MSI BIOS POST** (~4,5 sn) — AMD EPYC 9965, 256 GB RAM, NVMe bilgileri; `DEL` ile BIOS kurulumu. BIOS'ta kaydedilen hızlı önyükleme, bellek hızı ve açılış şifresi sonraki açılışta geçerli olur
+2. **Windows Yükleme** (~6,5 sn) — Windows 11 logosu ve spinner
+3. **Kilit & Giriş** — büyük saat, Türkçe tarih; kısa süre sonra (veya tıklama/tuş ile) giriş paneline geçiş
 4. **Oturum** — kullanıcı **Ahmet Faruk Uzunkaya** (`src/osUser.ts` / `OS_USER`); parola doğrulaması yok (herhangi bir parola kabul edilir)
 5. **Kapatma** — Start menü → Bilgisayarı Kapat; kısa siyah ekran sonra ahmetfuzunkaya.com'a yönlendirir (Yeniden Başlat BIOS'a döner, Kilitle login'e)
 
@@ -93,11 +99,12 @@ npm test         # Vitest birim testleri (pencere reducer, VFS, masaüstü grid,
 
 ## Masaüstü
 
-- **Duvar kağıdı** — 4 seçenek; Ayarlar veya sağ tık → Kişiselleştir
-- **İkonlar** — sürükle-bırak, 100×110 px grid'e hizalama, marquee ile çoklu seçim
-- **Sağ tık menüsü** — yenile, yeni klasör/dosya, kişiselleştir, aç/yeniden adlandır/sil
+- **Duvar kağıdı** — 1 canlı + 5 sabit seçenek (hepsi yerel) veya kendi fotoğrafınız; Ayarlar ya da sağ tık → Kişiselleştir
+- **İkonlar** — sürükle-bırak (klasöre, Gezgin'e, Geri Dönüşüm Kutusu'na), 100×110 px grid'e hizalama, seçim dikdörtgeni ve klavye ile çoklu seçim
+- **Sağ tık menüsü** — görünüm, yeni klasör/dosya, kes/kopyala/yapıştır, yeniden adlandır, sil, özellikler
+- **Geri Dönüşüm Kutusu** — silinen öğeler özgün konumlarına geri yüklenebilir
 
-Varsayılan kısayollar: Bu Bilgisayar, Google Chrome (`appId: edge`), Not Defteri, Hesap Makinesi, Terminal, Ayarlar, Geri Dönüşüm Kutusu.
+Varsayılan kısayollar: yerleşik uygulamalar, bilinen klasörler ve proje siteleri.
 
 ---
 
@@ -115,7 +122,7 @@ Varsayılan kısayollar: Bu Bilgisayar, Google Chrome (`appId: edge`), Not Defte
 
 ## Görev Çubuğu
 
-- **Sol** — Hava durumu widget'ı (24°C)
+- **Sol** — Hava durumu ve pencere öğeleri (örnek veriler)
 - **Orta** — Başlat, Arama, sabitlenmiş uygulamalar (alt çizgi vurgusu)
 - **Sağ** — Gizli simgeler, Defender, Wi-Fi/Ses/Pil, saat/tarih → Quick Settings / Takvim panelleri
 
@@ -125,13 +132,16 @@ Varsayılan kısayollar: Bu Bilgisayar, Google Chrome (`appId: edge`), Not Defte
 
 | Uygulama | Öne çıkan özellik |
 |----------|-------------------|
-| **Dosya Gezgini** | Kes/kopyala/yapıştır, breadcrumb, arama, Bu Bilgisayar görünümü |
-| **Google Chrome** (`appId: edge`) | UI adı Chrome; dahili kimlik `edge`. Sekmeler, yer imleri, mock siteler |
-| **Not Defteri** | VFS dosya düzenleme, kaydet toast |
-| **Ayarlar** | 11 sekme — tema, duvar kağıdı, ağ, gizlilik, Windows Update simülasyonu |
-| **Terminal** | CMD görünümü, `help`, `dir`, `neofetch`, `theme` komutları |
-| **Görev Yöneticisi** | CPU/RAM/Disk sekmeleri, 384 çekirdek grid simülasyonu |
-| **VS Code, Paint, Mağaza, Copilot, FDM, qBittorrent** | Tam UI mock'ları |
+| **Dosya Gezgini** | Sekmeler, adres çubuğu, alt klasörlerde arama, çoklu seçim, sürükle-bırak, özellikler, ayrıntı bölmesi |
+| **Google Chrome** (`appId: edge`) | Sekmeler, yer işaretleri, çevrimdışı sayfası, site içi arama |
+| **Not Defteri** | Sekmeler, bul/değiştir, farklı kaydet, kaydedilmemiş değişiklik uyarısı |
+| **Ayarlar** | 10 sayfa — ekran, ses, ağ, kişiselleştirme, uygulama kaldırma, gizlilik, Windows Update simülasyonu |
+| **Terminal** | Sekmeler; `help`, `dir`, `cd`, `mkdir`, `del`, `type`, `neofetch`, `theme` komutları |
+| **VS Code** | HTML/CSS/JS düzenleme, canlı önizleme, dosyalarda arama |
+| **Paint** | Fırça, silgi, dolgu, şekiller, 40 adım geri alma, Resimler klasörüne kaydetme |
+| **Görev Yöneticisi** | Açık pencereler gerçek, donanım değerleri simülasyon |
+| **Kamera, Fotoğraflar** | Web kamerasıyla çekim, galeri, duvar kağıdı yapma |
+| **Hesap Makinesi, Mayın Tarlası, Hava Durumu, Mağaza, Copilot, FDM, qBittorrent, MSI BIOS, Projelerim** | İndirmeler, hava durumu ve piyasa verileri örnektir |
 
 ---
 
@@ -148,7 +158,7 @@ root/
         Pictures/
 ```
 
-Düğüm tipleri: `file`, `dir`, `app` — tüm yapı `win11_vfs` anahtarıyla `localStorage`'da saklanır.
+Düğüm tipleri: `file`, `dir`, `app`, `shortcut` — tüm yapı `win11_vfs` anahtarıyla `localStorage`'da saklanır.
 
 ---
 
@@ -160,9 +170,17 @@ Düğüm tipleri: `file`, `dir`, `app` — tüm yapı `win11_vfs` anahtarıyla `
 | Herhangi bir tuş | Kilit ekranı | Giriş paneline geç |
 | `Enter` | Giriş / Terminal / Tarayıcı | Oturum aç / komut / URL |
 | `Win` | Masaüstü | Start menü aç/kapat |
-| `Win+D` | Masaüstü | Tüm pencereleri küçült |
+| `Win+D` | Masaüstü | Masaüstünü göster / pencereleri geri getir |
+| `Win+E` / `Win+I` | Masaüstü | Dosya Gezgini / Ayarlar |
+| `Win+L` | Masaüstü | Kilitle |
+| `Win+Tab` / `Alt+Tab` | Masaüstü | Görev görünümü / pencere değiştirici |
+| `Win+Ok` | Masaüstü | Pencereyi yasla, büyüt, küçült |
+| `Win+Ctrl+D` / `Win+Ctrl+←→` | Masaüstü | Yeni sanal masaüstü / masaüstü değiştir |
+| `Ctrl+Shift+Esc` | Masaüstü | Görev Yöneticisi |
 | `Alt+F4` | Masaüstü | Aktif pencereyi kapat |
-| `F5` | Masaüstü | Yenile animasyonu |
+| `F2`, `Delete`, `Ctrl+A/C/X/V`, `Alt+Enter` | Masaüstü, Gezgin | Yeniden adlandır, sil, tümünü seç, kopyala, kes, yapıştır, özellikler |
+
+İşletim sisteminiz veya tarayıcınız bu kısayolların bir kısmını sayfaya ulaşmadan yakalayabilir.
 
 ---
 
@@ -171,10 +189,14 @@ Düğüm tipleri: `file`, `dir`, `app` — tüm yapı `win11_vfs` anahtarıyla `
 | Anahtar | İçerik |
 |---------|--------|
 | `win11_theme` | `light` / `dark` |
-| `win11_wallpaper` | Duvar kağıdı URL |
-| `win11_vfs` | Sanal dosya sistemi JSON |
-| `win11_windows` | Açık pencere listesi |
-| `win11_active_window_id` | Aktif pencere ID |
+| `win11_accent` | Vurgu rengi |
+| `win11_wallpaper` | Duvar kağıdı |
+| `win11_preferences` | Gece ışığı, izinler, ekran okuyucusu, güncelleştirme |
+| `win11_vfs`, `win11_vfs_version` | Sanal dosya sistemi JSON'u ve sürümü |
+| `win11_windows`, `win11_active_window_id` | Açık pencereler ve etkin olan |
+| `win11_desktops` | Sanal masaüstleri |
+| `win11_bios_settings` | BIOS kurulumunda kaydedilenler |
+| `win11_chrome_bookmarks` | Chrome yer işaretleri |
 
 Tam liste için kaynak koda bakın: `SystemContext`, `FSContext`, `WindowContext`.
 
@@ -186,8 +208,12 @@ Tam liste için kaynak koda bakın: `SystemContext`, `FSContext`, `WindowContext
 src/
 ├── appRegistry.tsx    # appId → lazy component (AppHost)
 ├── appCatalog.ts      # Baslik/boyut/singleInstance
-├── osUser.ts          # Simule kullanici (John Doe)
-├── vfs/               # Saf VFS create/rename
+├── osUser.ts          # Simule kullanici (Ahmet Faruk Uzunkaya)
+├── systemInfo.ts      # Donanim ve surum bilgileri (tek kaynak)
+├── preferences.ts     # Kalici tercihler
+├── dialogs.ts         # Onay, ad sorma ve kaydetme pencereleri
+├── vfs/               # Saf VFS islemleri ve eski kayitlardan gecis
+├── hooks/             # Dosya islemleri, ekran okuyucusu, mica
 ├── context/           # System, FS, Window state
 ├── components/
 │   ├── Boot/          # BIOS, yükleme, giriş
@@ -209,8 +235,11 @@ Masaüstü / Start / görev çubuğu / başlık çubuğu ikonları public/icons/
 | Kaynak | Lisans / not | Kullanım |
 |--------|--------------|----------|
 | [microsoft/fluentui-system-icons](https://github.com/microsoft/fluentui-system-icons) | MIT | settings, camera, document (color SVG) |
-| [Icons8 Fluency](https://icons8.com/icons/fluency) | [Icons8 license](https://icons8.com/license) — attribution | folder, explorer, recycle, notepad, calculator, terminal, paint, store, weather, copilot, minesweeper, FDM, BIOS, vb. |
-| Wikimedia Commons | marka logoları | Chrome, VS Code SVG |
+| [Icons8 Fluency](https://icons8.com/icons/fluency) | [Icons8 license](https://icons8.com/license) — attribution | folder, explorer, notepad, calculator, terminal, paint, weather, copilot, minesweeper, FDM, BIOS, vb. |
+| Wikimedia Commons | marka logoları | Chrome, VS Code, Microsoft Store, Google, YouTube, Gmail, Drive, Vikipedi |
+| [simple-icons](https://simpleicons.org/) | CC0 | GitHub, .NET |
+| Bu proje için çizilenler | — | Geri Dönüşüm Kutusu, metin dosyası, bilinen klasörler, gece havası |
+| [Unsplash](https://unsplash.com/license) | Unsplash lisansı | `public/wallpapers/` içindeki dört duvar kağıdı |
 | [qBittorrent](https://github.com/qbittorrent/qBittorrent) | kaynak repo ikonu | torrent.svg |
 
 İndirme URL listesi: public/icons/SOURCES.json.

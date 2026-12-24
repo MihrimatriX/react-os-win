@@ -8,8 +8,9 @@ import React, {
   useReducer,
 } from "react";
 import { getAppDefinition } from "../appCatalog";
+import { confirmWindowClose, hasGuard } from "../closeGuards";
+import { taskbarHeight } from "../taskbarMetrics";
 
-const TASKBAR_HEIGHT = 48;
 const WINDOW_MARGIN = 12;
 const MIN_WINDOW_WIDTH = 280;
 const MIN_WINDOW_HEIGHT = 200;
@@ -80,6 +81,8 @@ export interface AppWindow extends WindowBounds {
   params?: WindowParams;
   snapLayout?: SnapLayout | null;
   restoreBounds?: WindowBounds;
+  /** Documents in the window's other tabs (see documentKey). */
+  openDocuments?: string[];
   /** Virtual desktop the window lives on. */
   desktopId: string;
 }
@@ -110,11 +113,14 @@ export interface WindowContextType {
   activeWindowId: string | null;
   isShowingDesktop: boolean;
   openApp: (appId: string, params?: WindowParams) => void;
+  /** Asks the app first when it holds unsaved work. */
   closeWindow: (id: string) => void;
   minimizeWindow: (id: string) => void;
   maximizeWindow: (id: string) => void;
   restoreWindow: (id: string, x?: number, y?: number) => void;
   focusWindow: (id: string) => void;
+  /** Clicking the desktop leaves no window active. */
+  deactivateWindows: () => void;
   updateWindowPosition: (id: string, x: number, y: number) => void;
   updateWindowSize: (
     id: string,
@@ -129,8 +135,14 @@ export interface WindowContextType {
   cycleWindows: (direction?: 1 | -1) => void;
   updateWindowMeta: (
     id: string,
-    update: { title?: string; params?: WindowParams },
+    update: WindowMetaUpdate,
   ) => void;
+}
+
+export interface WindowMetaUpdate {
+  title?: string;
+  params?: WindowParams;
+  openDocuments?: string[];
 }
 
 export interface WindowState {
@@ -156,6 +168,7 @@ export type WindowAction =
   | { type: "maximize"; id: string }
   | { type: "restore"; id: string; x?: number; y?: number }
   | { type: "focus"; id: string }
+  | { type: "deactivate" }
   | { type: "move"; id: string; x: number; y: number }
   | {
       type: "resize";
@@ -179,7 +192,7 @@ export type WindowAction =
   | {
       type: "update-meta";
       id: string;
-      update: { title?: string; params?: WindowParams };
+      update: WindowMetaUpdate;
     };
 
 const WindowContext = createContext<WindowContextType | undefined>(undefined);
@@ -191,7 +204,7 @@ export const getWorkArea = (): WorkArea => ({
   ),
   height: Math.max(
     MIN_WINDOW_HEIGHT,
-    (typeof window === "undefined" ? 800 : window.innerHeight) - TASKBAR_HEIGHT,
+    (typeof window === "undefined" ? 800 : window.innerHeight) - taskbarHeight(),
   ),
 });
 
@@ -306,9 +319,13 @@ const makeInitialBounds = (
         WINDOW_MARGIN,
         Math.floor((area.width - fittedWidth) / 2) + cascadeX,
       ),
-      y: Math.max(
-        WINDOW_MARGIN,
-        Math.floor((area.height - fittedHeight) / 2) + cascadeY,
+      // The cascade never pushes the bottom edge under the taskbar.
+      y: Math.min(
+        Math.max(0, area.height - fittedHeight),
+        Math.max(
+          WINDOW_MARGIN,
+          Math.floor((area.height - fittedHeight) / 2) + cascadeY,
+        ),
       ),
     },
     area,
@@ -316,10 +333,11 @@ const makeInitialBounds = (
 };
 
 // Exact, case-sensitive like the VFS itself; only compared for equality.
+export const documentKey = (filePath: string[] | undefined, fileName: string) =>
+  JSON.stringify([...(filePath ?? []), fileName]);
+
 const documentWindowKey = (params?: WindowParams) =>
-  params?.fileName
-    ? JSON.stringify([...(params.filePath ?? []), params.fileName])
-    : null;
+  params?.fileName ? documentKey(params.filePath, params.fileName) : null;
 
 const normalizeParams = (value: unknown): WindowParams | undefined => {
   if (!value || typeof value !== "object") return undefined;
@@ -493,14 +511,15 @@ export const windowReducer = (
   switch (action.type) {
     case "open": {
       const definition = getAppDefinition(action.appId);
-      const documentKey =
+      const requestedDocument =
         action.appId === "notepad" ? documentWindowKey(action.params) : null;
       const existing = state.windows.find(
         (item) =>
           (definition.singleInstance && item.appId === action.appId) ||
-          (documentKey !== null &&
+          (requestedDocument !== null &&
             item.appId === "notepad" &&
-            documentWindowKey(item.params) === documentKey),
+            (documentWindowKey(item.params) === requestedDocument ||
+              item.openDocuments?.includes(requestedDocument))),
       );
       const zIndex = nextZIndex(state.windows);
 
@@ -516,9 +535,12 @@ export const windowReducer = (
                   isMinimized: false,
                   zIndex,
                   // A reopened Notepad document keeps its params object, so the
-                  // editor doesn't reload and drop unsaved edits.
+                  // editor doesn't reload and drop unsaved edits; one in
+                  // another tab is passed on so the editor selects that tab.
                   params:
-                    action.params && documentKey === null
+                    action.params &&
+                    (requestedDocument === null ||
+                      documentWindowKey(item.params) !== requestedDocument)
                       ? { ...item.params, ...action.params }
                       : item.params,
                 }
@@ -622,6 +644,9 @@ export const windowReducer = (
         desktopSnapshot: null,
       };
     }
+
+    case "deactivate":
+      return state.activeWindowId === null ? state : { ...state, activeWindowId: null };
 
     case "maximize": {
       const target = state.windows.find((item) => item.id === action.id);
@@ -867,6 +892,7 @@ export const windowReducer = (
                 params: action.update.params
                   ? { ...item.params, ...action.update.params }
                   : item.params,
+                openDocuments: action.update.openDocuments ?? item.openDocuments,
               }
             : item,
         ),
@@ -997,6 +1023,7 @@ export const WindowProvider: React.FC<{ children: React.ReactNode }> = ({
       try {
         const serializableWindows = state.windows.map((item) => ({
           ...item,
+          openDocuments: undefined,
           params: item.params
             ? { ...item.params, content: undefined }
             : undefined,
@@ -1044,10 +1071,17 @@ export const WindowProvider: React.FC<{ children: React.ReactNode }> = ({
     });
   }, []);
 
-  const closeWindow = useCallback(
-    (id: string) => dispatch({ type: "close", id }),
-    [],
-  );
+  const closeWindow = useCallback((id: string) => {
+    if (!hasGuard(id)) {
+      dispatch({ type: "close", id });
+      return;
+    }
+    // Bring the window up so the question has its context.
+    dispatch({ type: "focus", id });
+    void confirmWindowClose(id).then((allowed) => {
+      if (allowed) dispatch({ type: "close", id });
+    });
+  }, []);
   const minimizeWindow = useCallback(
     (id: string) => dispatch({ type: "minimize", id }),
     [],
@@ -1065,6 +1099,7 @@ export const WindowProvider: React.FC<{ children: React.ReactNode }> = ({
     (id: string) => dispatch({ type: "focus", id }),
     [],
   );
+  const deactivateWindows = useCallback(() => dispatch({ type: "deactivate" }), []);
   const updateWindowPosition = useCallback(
     (id: string, x: number, y: number) =>
       dispatch({ type: "move", id, x, y }),
@@ -1102,7 +1137,7 @@ export const WindowProvider: React.FC<{ children: React.ReactNode }> = ({
     [],
   );
   const updateWindowMeta = useCallback(
-    (id: string, update: { title?: string; params?: WindowParams }) =>
+    (id: string, update: WindowMetaUpdate) =>
       dispatch({ type: "update-meta", id, update }),
     [],
   );
@@ -1177,6 +1212,7 @@ export const WindowProvider: React.FC<{ children: React.ReactNode }> = ({
       maximizeWindow,
       restoreWindow,
       focusWindow,
+      deactivateWindows,
       updateWindowPosition,
       updateWindowSize,
       snapWindow,
@@ -1198,6 +1234,7 @@ export const WindowProvider: React.FC<{ children: React.ReactNode }> = ({
       closeWindow,
       cycleWindows,
       focusWindow,
+      deactivateWindows,
       maximizeWindow,
       minimizeAllWindows,
       minimizeWindow,

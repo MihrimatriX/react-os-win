@@ -223,6 +223,27 @@
   color: var(--text-color);
 }
 
+.forecast-emoji {
+  font-size: 16px;
+  line-height: 20px;
+}
+
+.weather-location-btn {
+  align-self: flex-start;
+  margin-top: 10px;
+  padding: 5px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  background: var(--subtle-fill);
+  color: var(--text-color);
+  font: inherit;
+  font-size: 12px;
+}
+
+.weather-location-btn:hover {
+  background: var(--subtle-fill-hover);
+}
+
 /* Alarm & Clock Widget */
 .alarm-widget {
   display: flex;
@@ -299,8 +320,20 @@
   cursor: default;
 }
 
+/* Visually hidden, but still focusable */
+.alarm-switch-label {
+  position: relative;
+}
+
 .alarm-toggle-checkbox {
-  display: none;
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+
+.alarm-toggle-checkbox:focus-visible + .alarm-toggle-btn {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
 }
 
 .alarm-toggle-btn {
@@ -318,6 +351,10 @@
   background: var(--accent-color);
   border-color: var(--accent-light);
   color: #ffffff;
+}
+
+[data-theme="dark"] .alarm-toggle-checkbox:checked + .alarm-toggle-btn {
+  color: #000000;
 }
 
 /* Finance Stocks Widget */

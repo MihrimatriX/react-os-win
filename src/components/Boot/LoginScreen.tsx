@@ -1,7 +1,7 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import { useSystem } from "../../context/SystemContext";
 import { OS_USER } from "../../osUser";
-import { Wifi, Volume2, Power } from "../Common/FluentIcons";
+import { Plane, RotateCw, Volume2, VolumeX, Wifi, WifiOff } from "../Common/FluentIcons";
 import LiveWallpaper from "../Desktop/LiveWallpaper";
 import { isLiveWallpaper } from "../../wallpapers";
 import {
@@ -16,7 +16,16 @@ import "./login.css";
 const AUTO_PASSWORD = "AhmetUzunkaya";
 
 export const LoginScreen: React.FC = () => {
-  const { setBootStage, wallpaper, restartSystem, energySaver } = useSystem();
+  const {
+    setBootStage,
+    wallpaper,
+    restartSystem,
+    energySaver,
+    isLocked: isSessionLocked,
+    wifi,
+    airplaneMode,
+    volume,
+  } = useSystem();
   const live = isLiveWallpaper(wallpaper);
   const [isLocked, setIsLocked] = useState(true);
   const [time, setTime] = useState("");
@@ -108,8 +117,10 @@ export const LoginScreen: React.FC = () => {
     beginTypewriter();
   }, [beginTypewriter]);
 
-  // Auto-unlock once after mount, then typewriter fills the password.
+  // At boot: auto-unlock once after mount, then the typewriter fills the
+  // password. A session the user locked stays locked until they come back.
   useEffect(() => {
+    if (isSessionLocked) return clearTimers;
     const id = window.setTimeout(() => {
       if (cancelledRef.current) return;
       unlock();
@@ -127,15 +138,20 @@ export const LoginScreen: React.FC = () => {
     unlock();
   };
 
-  const handleKeyPress = useCallback(() => {
-    if (isLocked) {
-      unlock();
-    }
-  }, [isLocked, unlock]);
+  const handleKeyPress = useCallback(
+    (event: KeyboardEvent) => {
+      // Tab and Enter must be able to reach the restart button.
+      const onButton = (event.target as HTMLElement | null)?.closest?.("button");
+      if (isLocked && !onButton && event.key !== "Tab") unlock();
+      // Apps behind the lock screen must not see what is typed here.
+      event.stopImmediatePropagation();
+    },
+    [isLocked, unlock],
+  );
 
   useEffect(() => {
-    window.addEventListener("keydown", handleKeyPress);
-    return () => window.removeEventListener("keydown", handleKeyPress);
+    window.addEventListener("keydown", handleKeyPress, true);
+    return () => window.removeEventListener("keydown", handleKeyPress, true);
   }, [handleKeyPress]);
 
   const handlePasswordChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -152,9 +168,12 @@ export const LoginScreen: React.FC = () => {
     completeLogin();
   };
 
+  const networkLabel = airplaneMode ? "Uçak modu açık" : wifi ? "Wi-Fi bağlı" : "Wi-Fi kapalı";
+  const volumeLabel = volume === 0 ? "Ses kapalı" : `Ses: %${volume}`;
+
   return (
     <div
-      className={`login-container${live ? " login-container--live" : ""}`}
+      className={`login-container${live ? " login-container--live" : ""}${isSessionLocked ? " over-session" : ""}`}
       style={live ? undefined : { backgroundImage: `url(${wallpaper})` }}
       onClick={isLocked ? handleUnlockClick : undefined}
     >
@@ -200,18 +219,24 @@ export const LoginScreen: React.FC = () => {
       )}
 
       <div className="login-controls">
-        <Wifi size={18} className="login-control-icon" />
-        <Volume2 size={18} className="login-control-icon" />
-        <span
-          title="Yeniden Başlat"
+        <span className="login-status" role="img" aria-label={networkLabel} title={networkLabel}>
+          {airplaneMode ? <Plane size={18} /> : wifi ? <Wifi size={18} /> : <WifiOff size={18} />}
+        </span>
+        <span className="login-status" role="img" aria-label={volumeLabel} title={volumeLabel}>
+          {volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
+        </span>
+        <button
+          type="button"
+          className="login-restart"
+          title="Yeniden başlat"
+          aria-label="Yeniden başlat"
           onClick={(e) => {
             e.stopPropagation();
             restartSystem();
           }}
-          style={{ display: "flex", alignItems: "center" }}
         >
-          <Power size={18} className="login-control-icon" />
-        </span>
+          <RotateCw size={18} />
+        </button>
       </div>
     </div>
   );

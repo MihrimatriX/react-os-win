@@ -1,0 +1,49 @@
+/* Web and folder shortcuts: logo tile with the curved shortcut arrow */
+.shortcut-icon {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: none;
+}
+
+.shortcut-favicon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  border-radius: 20%;
+}
+
+/* A light tile keeps dark logos readable on dark wallpapers and themes */
+.shortcut-icon.tiled .shortcut-favicon {
+  padding: 8%;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+}
+
+.shortcut-badge {
+  position: absolute;
+  left: -2%;
+  bottom: -2%;
+  width: 33%;
+  height: 33%;
+  max-width: 18px;
+  max-height: 18px;
+  display: grid;
+  place-items: center;
+  color: #0b5cab;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  border-radius: 3px;
+}
+
+.shortcut-badge svg {
+  width: 75%;
+  height: 75%;
+}
+
+.node-thumbnail {
+  display: block;
+  object-fit: contain;
+  border-radius: 3px;
+}

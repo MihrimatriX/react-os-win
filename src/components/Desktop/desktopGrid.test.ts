@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DESKTOP_GRID,
+  arrangeNewDesktop,
   fitOverflowIcons,
   isOnDesktop,
   packDesktopZones,
@@ -51,6 +52,30 @@ describe("desktopGrid", () => {
     expect(tall.FDM.y).toBe(DESKTOP_GRID.origin);
     expect(tall.Klasör.y).toBeGreaterThan(tall.FDM.y);
     expect(tall.FDM.x).toBeGreaterThan(tall.Notepad.x);
+  });
+
+  it("keeps the order when it packs again or an icon is added", () => {
+    const names = Array.from({ length: 9 }, (_, index) => `Web ${index}`);
+    const icons: { name: string; type: string; x?: number; y?: number }[] = names.map((name) => ({
+      name,
+      type: "shortcut",
+    }));
+    for (const [width, height] of [
+      [1600, 460],
+      [220, 460],
+    ]) {
+      arrangeNewDesktop(icons, width, height);
+      const first = Object.fromEntries(icons.map(({ name, x, y }) => [name, { x, y }]));
+      expect(packDesktopZones(icons, width, height)).toEqual(first);
+    }
+    arrangeNewDesktop(icons, 1600, 460);
+    const added = packDesktopZones(
+      [...icons, { name: "Yeni", type: "shortcut", x: 20, y: 20 }],
+      1600,
+      460,
+    );
+    expect(added["Web 0"]).toEqual({ x: icons[0].x, y: icons[0].y });
+    expect(added["Web 1"]).toEqual({ x: icons[1].x, y: icons[1].y });
   });
 
   it("falls back to linear pack when the viewport is too narrow", () => {

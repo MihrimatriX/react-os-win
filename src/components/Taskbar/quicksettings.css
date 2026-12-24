@@ -15,7 +15,6 @@
   border: 1px solid var(--glass-border);
   box-shadow: var(--flyout-shadow);
   backdrop-filter: var(--acrylic-blur);
-  -webkit-backdrop-filter: var(--acrylic-blur);
   animation: qsSlideIn var(--duration-normal) var(--ease-decelerate);
   overflow: hidden;
   pointer-events: auto;
@@ -123,11 +122,6 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
   word-break: break-word;
-}
-
-.qs-tiles.editing .qs-tile {
-  outline: 1px dashed var(--text-muted);
-  outline-offset: 2px;
 }
 
 /* Sliders */

@@ -11,7 +11,8 @@ import {
   X,
 } from "../Common/FluentIcons";
 import { useSystem } from "../../context/SystemContext";
-import { onNotify } from "../../notifications";
+import { notify, onNotify } from "../../notifications";
+import { getPreferences, relativeTime } from "../../preferences";
 import { AppWindowIcon } from "../Common/Win11Icons";
 import "./calendar.css";
 
@@ -21,23 +22,23 @@ type NotificationItem = {
   appId?: string;
   title: string;
   body: string;
-  time: string;
+  time: number;
 };
 
-const INITIAL_NOTIFICATIONS: NotificationItem[] = [
+const initialNotifications = (): NotificationItem[] => [
   {
     id: "sec",
     icon: "shield" as const,
     title: "Windows Güvenliği",
     body: "Cihazınız güvende. Tehdit algılanmadı.",
-    time: "Şimdi",
+    time: Date.now(),
   },
   {
     id: "upd",
     icon: "monitor" as const,
     title: "Windows Update",
-    body: "Sisteminiz güncel. Son denetleme az önce.",
-    time: "12 dk",
+    body: "Sisteminiz güncel.",
+    time: getPreferences().lastUpdateCheck,
   },
 ];
 
@@ -48,7 +49,7 @@ export const CalendarPanel: React.FC = () => {
     () => new Date(new Date().getFullYear(), new Date().getMonth(), 1),
   );
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
-  const [notifications, setNotifications] = useState(INITIAL_NOTIFICATIONS);
+  const [notifications, setNotifications] = useState(initialNotifications);
   const [wasOpen, setWasOpen] = useState(isCalendarOpen);
   const [calendarCollapsed, setCalendarCollapsed] = useState(false);
   const [focusMinutes, setFocusMinutes] = useState(30);
@@ -75,7 +76,7 @@ export const CalendarPanel: React.FC = () => {
             appId: n.appId,
             title: n.appName,
             body: n.body ? `${n.title}. ${n.body}` : n.title,
-            time: "Şimdi",
+            time: n.time,
           },
           ...list,
         ]),
@@ -84,14 +85,22 @@ export const CalendarPanel: React.FC = () => {
   );
 
   useEffect(() => {
-    const interval = window.setInterval(() => setNow(new Date()), 60000);
+    if (!isCalendarOpen) return;
+    const interval = window.setInterval(() => setNow(new Date()), 15000);
     return () => window.clearInterval(interval);
-  }, []);
+  }, [isCalendarOpen]);
 
   useEffect(() => {
     if (focusEndsAt === null) return;
     const remaining = focusEndsAt - Date.now();
-    const timer = window.setTimeout(() => setFocusEndsAt(null), Math.max(0, remaining));
+    const timer = window.setTimeout(() => {
+      setFocusEndsAt(null);
+      notify({
+        appName: "Odaklanma",
+        title: "Odaklanma oturumu tamamlandı",
+        body: "İyi iş. Kısa bir ara verebilirsiniz.",
+      });
+    }, Math.max(0, remaining));
     return () => window.clearTimeout(timer);
   }, [focusEndsAt]);
 
@@ -162,7 +171,7 @@ export const CalendarPanel: React.FC = () => {
             onClick={() => setNotifications([])}
             disabled={notifications.length === 0}
           >
-            Tümünü Temizle
+            Tümünü temizle
           </button>
         </div>
 
@@ -183,7 +192,9 @@ export const CalendarPanel: React.FC = () => {
                   <div className="notif-card-text">
                     <div className="notif-card-header">
                       <span className="notif-app-name">{notification.title}</span>
-                      <span className="notif-time">{notification.time}</span>
+                      <span className="notif-time">
+                        {relativeTime(notification.time, Math.max(now.getTime(), notification.time))}
+                      </span>
                     </div>
                     <div className="notif-card-body">{notification.body}</div>
                   </div>

@@ -23,6 +23,18 @@
   transform-origin: center;
 }
 
+/* Holds keyboard focus when the window is activated; the frame shows it. */
+.window-container:focus {
+  outline: none;
+}
+
+/* An iframe swallows the click, so a background window (or one behind an open
+   panel) would not react. Let the frame take the first click. */
+.window-container:not(.active) iframe,
+.panel-open .window-container iframe {
+  pointer-events: none;
+}
+
 .window-container.minimized {
   pointer-events: none;
 }
@@ -327,7 +339,6 @@
   border: 1px solid var(--glass-border);
   background: var(--acrylic-noise), var(--acrylic-bg);
   backdrop-filter: var(--acrylic-blur);
-  -webkit-backdrop-filter: var(--acrylic-blur);
   box-shadow: var(--flyout-shadow);
   z-index: 1000;
   animation: fadeIn var(--duration-fast) var(--ease-decelerate);
@@ -379,7 +390,6 @@
   border: 1px solid rgba(255, 255, 255, 0.35);
   background: rgba(255, 255, 255, 0.18);
   backdrop-filter: blur(30px) saturate(125%);
-  -webkit-backdrop-filter: blur(30px) saturate(125%);
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.28);
   animation: snap-preview-in var(--duration-fast) var(--ease-decelerate);
   box-sizing: border-box;
@@ -437,7 +447,6 @@
   border: 1px solid var(--glass-border);
   background: var(--acrylic-noise), var(--acrylic-bg);
   backdrop-filter: var(--acrylic-blur);
-  -webkit-backdrop-filter: var(--acrylic-blur);
   box-shadow: var(--flyout-shadow);
   animation: fadeIn var(--duration-normal) var(--ease-decelerate);
 }

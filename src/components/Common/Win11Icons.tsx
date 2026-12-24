@@ -10,7 +10,8 @@ const ICON_SRC = {
   folder: `${import.meta.env.BASE_URL}icons/folder.png`,
   explorer: `${import.meta.env.BASE_URL}icons/explorer.png`,
   computer: `${import.meta.env.BASE_URL}icons/computer.png`,
-  recycle: `${import.meta.env.BASE_URL}icons/recycle.png`,
+  recycle: `${import.meta.env.BASE_URL}icons/recycle-empty.svg`,
+  recycleFull: `${import.meta.env.BASE_URL}icons/recycle-full.svg`,
   chrome: `${import.meta.env.BASE_URL}icons/chrome.svg`,
   notepad: `${import.meta.env.BASE_URL}icons/notepad.png`,
   settings: `${import.meta.env.BASE_URL}icons/settings.svg`,
@@ -18,7 +19,7 @@ const ICON_SRC = {
   terminal: `${import.meta.env.BASE_URL}icons/terminal.png`,
   paint: `${import.meta.env.BASE_URL}icons/paint.png`,
   vscode: `${import.meta.env.BASE_URL}icons/vscode.svg`,
-  store: `${import.meta.env.BASE_URL}icons/store.png`,
+  store: `${import.meta.env.BASE_URL}icons/store.svg`,
   camera: `${import.meta.env.BASE_URL}icons/camera.svg`,
   photos: `${import.meta.env.BASE_URL}icons/photos.png`,
   taskmgr: `${import.meta.env.BASE_URL}icons/taskmgr.png`,
@@ -30,7 +31,7 @@ const ICON_SRC = {
   bios: `${import.meta.env.BASE_URL}icons/bios.png`,
   projects: `${import.meta.env.BASE_URL}icons/folder.png`,
   document: `${import.meta.env.BASE_URL}icons/document.svg`,
-  text: `${import.meta.env.BASE_URL}icons/text.png`,
+  text: `${import.meta.env.BASE_URL}icons/text.svg`,
   hdd: `${import.meta.env.BASE_URL}icons/hdd.png`,
   // System tray overflow apps
   onedrive: `${import.meta.env.BASE_URL}icons/onedrive.png`,
@@ -102,8 +103,28 @@ export const FolderIcon: React.FC<IconProps> = ({ size = 36, className }) => (
 export const ComputerIcon: React.FC<IconProps> = ({ size = 36, className }) => (
   <GlyphImg src={ICON_SRC.computer} size={size} className={className} />
 );
-export const RecycleBinIcon: React.FC<IconProps> = ({ size = 36, className }) => (
-  <GlyphImg src={ICON_SRC.recycle} size={size} className={className} />
+export const RecycleBinIcon: React.FC<IconProps & { full?: boolean }> = ({
+  size = 36,
+  className,
+  full = false,
+}) => (
+  <GlyphImg src={full ? ICON_SRC.recycleFull : ICON_SRC.recycle} size={size} className={className} />
+);
+
+/** Known folders (VFS name) that Windows gives their own icon. */
+const KNOWN_FOLDER_SRC: Record<string, string> = Object.fromEntries(
+  ["Desktop", "Documents", "Downloads", "Pictures"].map((folder) => [
+    folder,
+    `${import.meta.env.BASE_URL}icons/known/${folder.toLowerCase()}.svg`,
+  ]),
+);
+
+export const KnownFolderIcon: React.FC<IconProps & { folder: string }> = ({
+  folder,
+  size = 36,
+  className,
+}) => (
+  <GlyphImg src={KNOWN_FOLDER_SRC[folder] ?? ICON_SRC.folder} size={size} className={className} />
 );
 export const EdgeIcon: React.FC<IconProps> = ({ size = 36, className }) => (
   <GlyphImg src={ICON_SRC.chrome} size={size} className={className} />

@@ -1,15 +1,19 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { APP_CATALOG, type AppDefinition } from "../../appCatalog";
-import { useFS, type VFSNode } from "../../context/FSContext";
+import { useFS } from "../../context/FSContext";
+import { searchApps, searchSettings } from "../../startSearch";
+import { matchesSearch } from "../../turkish";
 import { useSystem } from "../../context/SystemContext";
 import { useWindow } from "../../context/WindowContext";
 import { OS_USER, userPath } from "../../osUser";
-import { AppWindowIcon, TextFileIcon } from "../Common/Win11Icons";
+import { NodeIcon } from "../Apps/explorer/NodeIcon";
+import { locationTitle } from "../../vfs/places";
+import { formatDate, recentFiles } from "../Apps/explorer/explorerModel";
+import { AppWindowIcon } from "../Common/Win11Icons";
 import {
   ChevronDown,
   Check,
   LockKeyhole,
-  LogOut,
   Power,
   RotateCw,
   Search,
@@ -17,7 +21,18 @@ import {
 import { openNode } from "../Desktop/openNode";
 import "./startmenu.css";
 
-const DESKTOP_PATH = userPath("Desktop");
+/** Folders whose files are recommended and searched. */
+const DOCUMENT_FOLDERS = ["Desktop", "Documents", "Downloads", "Pictures"].map((name) =>
+  userPath(name),
+);
+
+interface SearchHit {
+  key: string;
+  title: string;
+  kind: string;
+  icon: (size: number) => React.ReactNode;
+  open: () => void;
+}
 
 const PINNED_APP_IDS = [
   "explorer",
@@ -92,8 +107,9 @@ export const StartMenu: React.FC = () => {
     installedAppIds,
   } = useSystem();
   const { openApp } = useWindow();
-  const { getDesktopNodes } = useFS();
+  const { getNodeByPath } = useFS();
   const [searchQuery, setSearchQuery] = useState("");
+  const [highlighted, setHighlighted] = useState(0);
   const [powerMenuOpen, setPowerMenuOpen] = useState(false);
   const [pinnedExpanded, setPinnedExpanded] = useState(false);
   const [allView, setAllViewState] = useState<AllView>(readAllView);
@@ -167,26 +183,95 @@ export const StartMenu: React.FC = () => {
     return result;
   }, [availableApps]);
 
-  const normalizedQuery = searchQuery.trim().toLocaleLowerCase("tr-TR");
-  const searchResults = normalizedQuery
-    ? availableApps.filter((app) =>
-        app.title.toLocaleLowerCase("tr-TR").includes(normalizedQuery),
-      )
-    : [];
-
-  const recentFiles = getDesktopNodes()
-    .filter((node) => node.type === "file")
-    .slice(0, 6);
+  const documents = (limit: number) =>
+    recentFiles(
+      DOCUMENT_FOLDERS.map((path) => ({ path, node: getNodeByPath(path) })),
+      limit,
+    );
+  const recommended = isStartOpen ? documents(6) : [];
 
   const handleAppClick = (appId: string) => {
     openApp(appId);
     setStartOpen(false);
   };
 
-  const handleRecentFileClick = (file: VFSNode) => {
-    openNode(file, DESKTOP_PATH, openApp);
-    setStartOpen(false);
+  const query = searchQuery.trim();
+  const appHits: SearchHit[] = query
+    ? searchApps(query, availableApps).map((app) => ({
+        key: `app-${app.id}`,
+        title: app.title,
+        kind: "Uygulama",
+        icon: (size) => <AppWindowIcon appId={app.id} size={size} />,
+        open: () => handleAppClick(app.id),
+      }))
+    : [];
+  const settingHits: SearchHit[] = query
+    ? searchSettings(query)
+        .slice(0, 5)
+        .map((entry) => ({
+          key: `setting-${entry.tab}`,
+          title: entry.title,
+          kind: "Sistem ayarı",
+          icon: (size) => <AppWindowIcon appId="settings" size={size} />,
+          open: () => {
+            openApp("settings", { tab: entry.tab });
+            setStartOpen(false);
+          },
+        }))
+    : [];
+  const fileHits: SearchHit[] = query
+    ? documents(200)
+        .filter(({ node }) => matchesSearch(query, node.name))
+        .slice(0, 6)
+        .map(({ node, path }) => ({
+          key: `file-${path.join("/")}/${node.name}`,
+          title: node.name,
+          kind: locationTitle(path),
+          icon: (size) => <NodeIcon node={node} size={size} />,
+          open: () => {
+            openNode(node, path, openApp);
+            setStartOpen(false);
+          },
+        }))
+    : [];
+  const hits = [...appHits, ...settingHits, ...fileHits];
+  const bestMatch = hits[0];
+  const hitSections = [
+    { title: "Uygulamalar", items: appHits },
+    { title: "Ayarlar", items: settingHits },
+    { title: "Belgeler", items: fileHits },
+  ]
+    .map((section) => ({ ...section, items: section.items.filter((hit) => hit !== bestMatch) }))
+    .filter((section) => section.items.length > 0);
+  // Rows in the order they are drawn, for the arrow keys.
+  const drawnHits = bestMatch ? [bestMatch, ...hitSections.flatMap((section) => section.items)] : [];
+
+  const handleSearchKeyDown = (event: React.KeyboardEvent) => {
+    if (drawnHits.length === 0) return;
+    if (event.key === "Enter") {
+      event.preventDefault();
+      drawnHits[Math.min(highlighted, drawnHits.length - 1)].open();
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      setHighlighted((index) => (index + step + drawnHits.length) % drawnHits.length);
+    }
   };
+
+  const renderHit = (hit: SearchHit) => (
+    <button
+      type="button"
+      key={hit.key}
+      className={`list-app-item${drawnHits[highlighted] === hit ? " highlighted" : ""}`}
+      onClick={hit.open}
+    >
+      {hit.icon(hit === bestMatch ? 32 : 24)}
+      <span className="search-hit-text">
+        <span>{hit.title}</span>
+        <small>{hit.kind}</small>
+      </span>
+    </button>
+  );
 
   const renderTile = (app: AppDefinition) => (
     <button
@@ -320,31 +405,33 @@ export const StartMenu: React.FC = () => {
           type="search"
           placeholder="Uygulama, ayar ve belge arayın"
           value={searchQuery}
-          onChange={(event) => setSearchQuery(event.target.value)}
+          onChange={(event) => {
+            setSearchQuery(event.target.value);
+            setHighlighted(0);
+          }}
+          onKeyDown={handleSearchKeyDown}
           aria-label="Başlat menüsünde ara"
           autoFocus
         />
       </label>
 
       <div className="start-scroll">
-        {normalizedQuery ? (
+        {query ? (
           <section className="start-section">
-            {searchResults.length > 0 ? (
+            {bestMatch ? (
               <>
                 <div className="section-header">
                   <span>En iyi eşleşme</span>
                 </div>
-                <div className="best-match">{renderListRow(searchResults[0])}</div>
-                {searchResults.length > 1 && (
-                  <>
+                <div className="best-match">{renderHit(bestMatch)}</div>
+                {hitSections.map((section) => (
+                  <div key={section.title} className="search-hit-section">
                     <div className="section-header">
-                      <span>Uygulamalar</span>
+                      <span>{section.title}</span>
                     </div>
-                    <div className="apps-list">
-                      {searchResults.slice(1).map(renderListRow)}
-                    </div>
-                  </>
-                )}
+                    {section.items.map(renderHit)}
+                  </div>
+                ))}
               </>
             ) : (
               <div className="no-results" role="status">
@@ -380,18 +467,24 @@ export const StartMenu: React.FC = () => {
                 <span>Önerilenler</span>
               </div>
               <div className="recent-files-list">
-                {recentFiles.length > 0 ? (
-                  recentFiles.map((file) => (
+                {recommended.length > 0 ? (
+                  recommended.map(({ node, path }) => (
                     <button
                       type="button"
-                      key={file.name}
+                      key={[...path, node.name].join("/")}
                       className="recent-file-item"
-                      onClick={() => handleRecentFileClick(file)}
+                      title={`${locationTitle(path)}\\${node.name}\n${formatDate(node.updatedAt)}`}
+                      onClick={() => {
+                        openNode(node, path, openApp);
+                        setStartOpen(false);
+                      }}
                     >
-                      <TextFileIcon size={32} className="recent-file-icon" />
+                      <NodeIcon node={node} size={32} />
                       <span className="recent-file-details">
-                        <span className="recent-file-name">{file.name}</span>
-                        <span className="recent-file-time">Masaüstü</span>
+                        <span className="recent-file-name">{node.name}</span>
+                        <span className="recent-file-time">
+                          {locationTitle(path)}
+                        </span>
                       </span>
                     </button>
                   ))
@@ -426,10 +519,16 @@ export const StartMenu: React.FC = () => {
                         <div
                           key={view}
                           role="menuitemradio"
+                          tabIndex={0}
                           aria-checked={allView === view}
                           className={`context-menu-item ${allView === view ? "is-checked" : ""}`}
                           onClick={(e) => {
                             e.stopPropagation();
+                            setAllView(view);
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key !== "Enter" && e.key !== " ") return;
+                            e.preventDefault();
                             setAllView(view);
                           }}
                         >
@@ -471,6 +570,8 @@ export const StartMenu: React.FC = () => {
             className="footer-power-btn"
             onClick={() => setPowerMenuOpen((value) => !value)}
             title="Güç seçenekleri"
+            aria-label="Güç seçenekleri"
+            aria-haspopup="menu"
             aria-expanded={powerMenuOpen}
           >
             <Power size={16} />
@@ -495,7 +596,7 @@ export const StartMenu: React.FC = () => {
                 className="power-item"
                 onClick={shutdownSystem}
               >
-                <LogOut size={14} />
+                <Power size={14} />
                 <span>Kapat</span>
               </button>
             </div>

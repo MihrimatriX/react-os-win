@@ -1,124 +1,28 @@
 ﻿import React, { useState } from "react";
 import { useSystem } from "../../context/SystemContext";
+import { osAlert } from "../../dialogs";
 import { notify } from "../../notifications";
+import { matchesSearch } from "../../turkish";
 import {
   Search,
   Download,
   Trash2,
   Grid,
   Gamepad2,
-  Cpu,
+  Briefcase,
+  Wrench,
   Sparkles,
   CloudSun,
   Check,
 } from "../Common/FluentIcons";
 import { AppWindowIcon, StoreIcon } from "../Common/Win11Icons";
+import { STORE_APPS } from "./storeApps";
+import { useUninstallApp } from "./useUninstallApp";
 import "./store.css";
 
-interface StoreAppItem {
-  id: string;
-  name: string;
-  category: "Verimlilik" | "Oyunlar" | "Geliştirici" | "Sistem" | "AI";
-  description: string;
-  rating: number;
-  author: string;
-}
-
-const STORE_APPS: StoreAppItem[] = [
-  {
-    id: "paint",
-    name: "MS Paint",
-    category: "Verimlilik",
-    description:
-      "Çizim yapın, boyayın ve resimleri düzenleyin. Yaratıcılığınızı konuşturun.",
-    rating: 4.5,
-    author: "Microsoft Corporation",
-  },
-  {
-    id: "vscode",
-    name: "Visual Studio Code",
-    category: "Geliştirici",
-    description:
-      "Web geliştirme için gelişmiş kod düzenleyici. HTML/CSS/JS önizleme desteği.",
-    rating: 4.9,
-    author: "Microsoft Corporation",
-  },
-  {
-    id: "minesweeper",
-    name: "Mayın Tarlası",
-    category: "Oyunlar",
-    description:
-      "Klasik retro mayın arama oyunu. Mantığınızı kullanın ve patlamayın.",
-    rating: 4.7,
-    author: "RetroGames Ltd",
-  },
-  {
-    id: "camera",
-    name: "Kamera",
-    category: "Verimlilik",
-    description:
-      "Kameranızı açıp fotoğraf çekin. Web kamerası simülasyonu desteklidir.",
-    rating: 4.2,
-    author: "Microsoft Corporation",
-  },
-  {
-    id: "imageviewer",
-    name: "Fotoğraflar",
-    category: "Verimlilik",
-    description:
-      "Masaüstü ve sistem resimlerini görüntüleyin. Duvar kağıdı yapma özellikli.",
-    rating: 4.4,
-    author: "Microsoft Corporation",
-  },
-  {
-    id: "copilot",
-    name: "Windows Copilot",
-    category: "AI",
-    description:
-      "Sistem komutları çalıştırabilen ve sorularınızı yanıtlayan yapay zeka asistanı.",
-    rating: 4.8,
-    author: "Microsoft AI Division",
-  },
-  {
-    id: "taskmgr",
-    name: "Görev Yöneticisi",
-    category: "Sistem",
-    description:
-      "Sistem performansını, bellek/işlemci telemetry grafiklerini izleyin.",
-    rating: 4.6,
-    author: "Microsoft Corporation",
-  },
-  {
-    id: "weather",
-    name: "Hava Durumu",
-    category: "Sistem",
-    description:
-      "Detaylı 5 günlük hava durumu tahminleri ve şehir bazlı sıcaklık haritaları.",
-    rating: 4.3,
-    author: "MeteoWeb Inc",
-  },
-  {
-    id: "fdm",
-    name: "Free Download Manager",
-    category: "Verimlilik",
-    description:
-      "Hızlı indirme yöneticisi. Çoklu bağlantı ve zamanlama desteği.",
-    rating: 4.4,
-    author: "FreeDownloadManager.ORG",
-  },
-  {
-    id: "torrent",
-    name: "qBittorrent",
-    category: "Verimlilik",
-    description:
-      "Açık kaynak torrent istemcisi. DHT, magnet ve RSS desteği.",
-    rating: 4.7,
-    author: "The qBittorrent project",
-  },
-];
-
 export const StoreApp: React.FC = () => {
-  const { installedAppIds, installApp, uninstallApp } = useSystem();
+  const { installedAppIds, installApp, isOnline } = useSystem();
+  const uninstall = useUninstallApp();
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [searchQuery, setSearchQuery] = useState<string>("");
   const [installingIds, setInstallingIds] = useState<{ [id: string]: boolean }>(
@@ -126,6 +30,13 @@ export const StoreApp: React.FC = () => {
   );
 
   const handleInstall = (appId: string) => {
+    if (!isOnline) {
+      void osAlert(
+        "İnternet bağlantısı yok",
+        "Uygulama yüklemek için Wi-Fi'ye bağlanıp yeniden deneyin.",
+      );
+      return;
+    }
     setInstallingIds((prev) => ({ ...prev, [appId]: true }));
     window.setTimeout(() => {
       installApp(appId);
@@ -140,37 +51,28 @@ export const StoreApp: React.FC = () => {
     }, 1800);
   };
 
-  const handleUninstall = (appId: string) => {
-    uninstallApp(appId);
-  };
-
   const filteredApps = STORE_APPS.filter((app) => {
-    // Exact match: tr-TR lowercasing turns "AI" into "aı".
     const matchesCategory =
       selectedCategory === "all" || app.category === selectedCategory;
-    const matchesSearch =
-      app.name.toLocaleLowerCase("tr-TR").includes(
-        searchQuery.toLocaleLowerCase("tr-TR"),
-      ) ||
-      app.description
-        .toLocaleLowerCase("tr-TR")
-        .includes(searchQuery.toLocaleLowerCase("tr-TR"));
-    return matchesCategory && matchesSearch;
+    return (
+      matchesCategory &&
+      matchesSearch(searchQuery, app.name, app.description, app.category, app.author)
+    );
   });
 
   const categories = [
-    { id: "all", name: "Tüm Uygulamalar", icon: <Grid size={16} /> },
-    { id: "Verimlilik", name: "Verimlilik", icon: <Cpu size={16} /> },
+    { id: "all", name: "Tüm uygulamalar", icon: <Grid size={16} /> },
+    { id: "Verimlilik", name: "Verimlilik", icon: <Briefcase size={16} /> },
     { id: "Oyunlar", name: "Oyunlar", icon: <Gamepad2 size={16} /> },
     {
       id: "Geliştirici",
-      name: "Geliştirici Araçları",
-      icon: <Cpu size={16} />,
+      name: "Geliştirici araçları",
+      icon: <Wrench size={16} />,
     },
-    { id: "AI", name: "Yapay Zeka (AI)", icon: <Sparkles size={16} /> },
+    { id: "Yapay Zeka", name: "Yapay zeka", icon: <Sparkles size={16} /> },
     {
       id: "Sistem",
-      name: "Sistem & Hava Durumu",
+      name: "Sistem ve hava durumu",
       icon: <CloudSun size={16} />,
     },
   ];
@@ -185,21 +87,25 @@ export const StoreApp: React.FC = () => {
           <div className="store-logo-text">Microsoft Store</div>
         </div>
 
-        <div className="store-nav-list">
+        <nav className="store-nav-list" aria-label="Kategoriler">
           {categories.map((cat) => (
-            <div
+            <button
+              type="button"
               key={cat.id}
               className={`store-nav-item ${selectedCategory === cat.id ? "active" : ""}`}
               onClick={() => setSelectedCategory(cat.id)}
+              aria-current={selectedCategory === cat.id ? "page" : undefined}
+              aria-label={cat.name}
+              title={cat.name}
             >
               {selectedCategory === cat.id && (
-                <div className="store-active-indicator" />
+                <span className="store-active-indicator" />
               )}
               {cat.icon}
               <span>{cat.name}</span>
-            </div>
+            </button>
           ))}
-        </div>
+        </nav>
       </div>
 
       <div className="store-main-content">
@@ -208,14 +114,15 @@ export const StoreApp: React.FC = () => {
             <Search size={14} className="store-search-icon" />
             <input
               type="text"
-              placeholder="Uygulama, oyun veya araç arayın..."
+              placeholder="Uygulama, oyun veya araç arayın"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
+              aria-label="Mağazada ara"
             />
           </div>
           <div className="store-header-banner">
-            <span className="banner-badge">YENİ & GÜNCEL</span>
-            <h2>Seçilmiş Windows 11 Uygulamaları</h2>
+            <span className="banner-badge">YENİ VE GÜNCEL</span>
+            <h2>Seçilmiş Windows 11 uygulamaları</h2>
           </div>
         </div>
 
@@ -224,6 +131,7 @@ export const StoreApp: React.FC = () => {
             filteredApps.map((app) => {
               const isInstalled = installedAppIds.includes(app.id);
               const isInstalling = installingIds[app.id];
+              const rating = app.rating.toLocaleString("tr-TR", { minimumFractionDigits: 1 });
 
               return (
                 <div key={app.id} className="store-app-card glass">
@@ -234,7 +142,9 @@ export const StoreApp: React.FC = () => {
                     <div className="app-card-identity">
                       <h3>{app.name}</h3>
                       <span className="app-card-author">{app.author}</span>
-                      <span className="app-card-rating">★ {app.rating}</span>
+                      <span className="app-card-rating" role="img" aria-label={`5 üzerinden ${rating}`}>
+                        ★ {rating}
+                      </span>
                     </div>
                   </div>
 
@@ -244,9 +154,9 @@ export const StoreApp: React.FC = () => {
                     <span className="app-card-category">{app.category}</span>
 
                     {isInstalling ? (
-                      <button className="store-btn installing" disabled>
-                        <div className="store-spinner" />
-                        <span>Yükleniyor...</span>
+                      <button type="button" className="store-btn installing" disabled>
+                        <span className="store-spinner" />
+                        <span>Yükleniyor…</span>
                       </button>
                     ) : isInstalled ? (
                       <div className="installed-actions-row">
@@ -255,20 +165,24 @@ export const StoreApp: React.FC = () => {
                           Yüklendi
                         </span>
                         <button
+                          type="button"
                           className="store-uninstall-btn"
-                          onClick={() => handleUninstall(app.id)}
-                          title="Uygulamayı Kaldır"
+                          onClick={() => void uninstall(app.id, app.name)}
+                          title="Kaldır"
+                          aria-label={`${app.name} uygulamasını kaldır`}
                         >
                           <Trash2 size={13} />
                         </button>
                       </div>
                     ) : (
                       <button
+                        type="button"
                         className="store-btn install"
                         onClick={() => handleInstall(app.id)}
+                        aria-label={`${app.name} uygulamasını yükle`}
                       >
                         <Download size={14} style={{ marginRight: "6px" }} />
-                        Al / Yükle
+                        Yükle
                       </button>
                     )}
                   </div>
