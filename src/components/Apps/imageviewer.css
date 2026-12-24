@@ -1,115 +1,127 @@
 .imageviewer-container {
+  /* The window, not the screen, decides the layout. */
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
   height: 100%;
   width: 100%;
   background-color: var(--bg-color-solid);
   color: var(--text-color);
-  font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+  font-family: var(--font-family);
   overflow: hidden;
   user-select: none;
 }
 
-/* 1. Header Toolbar Actions */
+/* 1. Toolbar */
 .imageviewer-toolbar {
-  height: 40px;
-  background-color: rgba(0, 0, 0, 0.04);
+  min-height: 44px;
+  background-color: var(--subtle-fill);
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
   padding: 0 16px;
   border-bottom: 1px solid var(--border-color);
-  z-index: 10;
 }
 
-[data-theme="dark"] .imageviewer-toolbar {
-  background-color: rgba(255, 255, 255, 0.03);
+.imageviewer-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
 }
 
 .imageviewer-title {
   font-size: 13px;
   font-weight: 500;
-  color: #dddddd;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 300px;
 }
 
 .imageviewer-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 .imageviewer-btn {
   display: flex;
   align-items: center;
   gap: 6px;
-  background-color: #2b2b2b;
-  border: 1px solid #3c3c3c;
-  color: #eeeeee;
+  flex-shrink: 0;
+  min-height: 28px;
+  background-color: var(--bg-active);
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  color: var(--text-color);
   padding: 4px 10px;
-  border-radius: 4px;
+  border-radius: var(--control-corner-radius);
+  font: inherit;
   font-size: 12px;
-  cursor: pointer;
-  transition: all 0.2s ease;
+  transition: background-color 0.12s ease;
 }
 
-.imageviewer-btn:hover {
-  background-color: #3d3d3d;
-  border-color: #4c4c4c;
-  color: #ffffff;
+.imageviewer-btn:hover:not(:disabled) {
+  background-color: var(--subtle-fill-hover);
 }
 
-.imageviewer-btn:active {
-  transform: scale(0.97);
+.imageviewer-btn:disabled {
+  opacity: 0.45;
 }
 
 .imageviewer-btn.accent {
-  background-color: #0078d4;
-  border-color: #0078d4;
+  background-color: var(--accent-color);
+  border-color: transparent;
   color: #ffffff;
 }
 
-.imageviewer-btn.accent:hover {
-  background-color: #005a9e;
+[data-theme="dark"] .imageviewer-btn.accent {
+  color: #000000;
 }
 
-/* 2. Photo Lightbox display panel */
+.imageviewer-btn.accent:hover:not(:disabled) {
+  background-color: color-mix(in srgb, var(--accent-color) 90%, var(--bg-color-solid));
+}
+
+.imageviewer-btn.danger {
+  color: #b3261a;
+}
+
+[data-theme="dark"] .imageviewer-btn.danger {
+  color: #ff99a4;
+}
+
+/* 2. Single picture */
 .imageviewer-viewport {
   flex: 1;
+  min-height: 0;
   display: flex;
   align-items: center;
   justify-content: center;
-  background-color: #181818;
   padding: 15px;
-  position: relative;
-  overflow: auto;
 }
 
 .imageviewer-img {
   max-width: 100%;
   max-height: 100%;
   object-fit: contain;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
   border-radius: 4px;
 }
 
-/* 3. Empty / Gallery View Panel */
+/* 3. Gallery */
 .imageviewer-gallery {
   flex: 1;
   padding: 24px;
   overflow-y: auto;
-  background-color: transparent;
 }
 
 .gallery-title {
-  margin-top: 0;
-  margin-bottom: 16px;
+  margin: 0 0 16px;
   font-size: 16px;
   font-weight: 600;
-  border-bottom: 1px solid #2b2b2b;
+  border-bottom: 1px solid var(--border-color);
   padding-bottom: 8px;
 }
 
@@ -120,30 +132,35 @@
 }
 
 .gallery-card {
-  background-color: #2b2b2b;
+  background-color: var(--bg-active);
   border-radius: 6px;
-  border: 1px solid #3c3c3c;
-  cursor: pointer;
+  border: 1px solid var(--border-color);
+  color: var(--text-color);
+  padding: 0;
   overflow: hidden;
-  transition: all 0.2s ease;
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease;
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .gallery-card:hover {
   transform: translateY(-2px);
-  border-color: #0078d4;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  border-color: var(--accent-color);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18);
 }
 
 .gallery-card-thumb {
+  width: 100%;
   height: 90px;
-  background-size: cover;
-  background-position: center;
-  background-color: #181818;
+  object-fit: cover;
+  background-color: var(--subtle-fill);
 }
 
 .gallery-card-name {
+  width: 100%;
   padding: 6px 8px;
   font-size: 11px;
   font-weight: 500;
@@ -151,7 +168,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   text-align: center;
-  color: #cccccc;
 }
 
 .gallery-empty {
@@ -159,7 +175,29 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  height: 200px;
-  color: #858585;
+  gap: 6px;
+  min-height: 200px;
+  color: var(--text-muted);
   text-align: center;
+  font-size: 14px;
+}
+
+.gallery-empty svg {
+  opacity: 0.5;
+  margin-bottom: 6px;
+}
+
+.gallery-empty small {
+  font-size: 12px;
+}
+
+/* Narrow windows keep the icons and drop the button labels. */
+@container (max-width: 480px) {
+  .imageviewer-btn span {
+    display: none;
+  }
+
+  .imageviewer-gallery {
+    padding: 16px;
+  }
 }

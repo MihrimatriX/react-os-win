@@ -23,7 +23,11 @@ describe("notepad text helpers", () => {
   });
 
   it("replaces every match literally", () => {
-    expect(replaceAll("a.b a.b", "a.b", "$&x", true)).toBe("$&x $&x");
-    expect(replaceAll("Kedi kedi", "kedi", "kuş", false)).toBe("kuş kuş");
+    expect(replaceAll("a.b a.b", "a.b", "$&x", true)).toEqual({ text: "$&x $&x", count: 2 });
+    expect(replaceAll("Kedi kedi", "kedi", "kuş", false).text).toBe("kuş kuş");
+    expect(replaceAll("aaa", "a", "aa", false)).toEqual({ text: "aaaaaa", count: 3 });
+    // Finds what the find box finds: Turkish İ/i and I/ı are pairs.
+    expect(replaceAll("İzmir IŞIK", "izmir", "X", false).text).toBe("X IŞIK");
+    expect(replaceAll("İzmir IŞIK", "ışık", "Y", false).text).toBe("İzmir Y");
   });
 });

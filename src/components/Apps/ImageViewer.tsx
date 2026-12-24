@@ -1,11 +1,13 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useMemo, useState } from "react";
 import { useSystem } from "../../context/SystemContext";
-import { useFS, type VFSNode } from "../../context/FSContext";
-import { Image, Trash2, Wallpaper, ChevronLeft } from "../Common/FluentIcons";
+import { useFS } from "../../context/FSContext";
+import { osAlert, osConfirm } from "../../dialogs";
+import { notify } from "../../notifications";
 import { userPath } from "../../osUser";
+import { RECYCLE_BIN, getParentNode } from "../../vfs/vfsOps";
+import { Image, Trash2, Wallpaper, ChevronLeft } from "../Common/FluentIcons";
+import { collectImages, imageSource } from "./imageFiles";
 import "./imageviewer.css";
-
-const DEFAULT_DESKTOP_PATH = userPath("Desktop");
 
 interface ImageViewerProps {
   params?: {
@@ -15,187 +17,163 @@ interface ImageViewerProps {
   };
 }
 
-interface ImageFile {
+interface OpenImage {
   name: string;
   filePath: string[];
-  content: string;
+  /** Content the opener passed on; the stored file wins. */
+  content?: string;
 }
 
 export const ImageViewerApp: React.FC<ImageViewerProps> = ({ params }) => {
   const { setWallpaper } = useSystem();
-  const { fs, deleteNode, getNodeByPath } = useFS();
+  const { fs, deleteNode } = useFS();
 
-  const [activeImage, setActiveImage] = useState<ImageFile | null>(null);
-  const [galleryImages, setGalleryImages] = useState<ImageFile[]>([]);
-  const [isGalleryView, setIsGalleryView] = useState(true);
-
-  // Scan virtual VFS recursively for images (.png, .jpg, .jpeg, .gif)
-  const scanForImages = useCallback(() => {
-    const list: ImageFile[] = [];
-
-    const recurse = (node: VFSNode, currentPath: string[]) => {
-      if (!node) return;
-      if (node.type === "file" && /\.(png|jpg|jpeg|gif)$/i.test(node.name)) {
-        list.push({
-          name: node.name,
-          filePath: currentPath.slice(0, -1), // parent directory path
-          content: node.content || "",
-        });
-      } else if (node.type === "dir" && node.children) {
-        for (const key in node.children) {
-          recurse(node.children[key], [...currentPath, key]);
+  // null shows the gallery.
+  const [openImage, setOpenImage] = useState<OpenImage | null>(() =>
+    params?.fileName || params?.content
+      ? {
+          name: params.fileName ?? "Resim",
+          filePath: params.filePath ?? userPath("Desktop"),
+          content: params.content,
         }
-      }
-    };
+      : null,
+  );
+  const [brokenSource, setBrokenSource] = useState<string | null>(null);
+  const gallery = useMemo(() => collectImages(fs), [fs]);
 
-    recurse(fs, []);
-    setGalleryImages(list);
-  }, [fs]);
+  const storedContent = openImage
+    ? getParentNode(fs, [...openImage.filePath, openImage.name])?.content
+    : undefined;
+  const source = imageSource(storedContent ?? openImage?.content ?? "");
+  const canShow = source !== "" && source !== brokenSource;
 
-  // Run scan when VFS changes
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      scanForImages();
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [scanForImages]);
-
-  // Handle initial params
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const filePath = params?.filePath || DEFAULT_DESKTOP_PATH;
-      const storedNode = params?.fileName
-        ? getNodeByPath([...filePath, params.fileName])
-        : null;
-      const resolvedContent = storedNode?.content ?? params?.content;
-      if (resolvedContent) {
-        setActiveImage({
-          name: params?.fileName || "Görüntü",
-          content: resolvedContent,
-          filePath,
-        });
-        setIsGalleryView(false);
-      } else {
-        setIsGalleryView(true);
-      }
-    }, 0);
-    return () => clearTimeout(timer);
-  }, [getNodeByPath, params]);
-
-  const handleSetWallpaper = () => {
-    if (!activeImage) return;
-    if (setWallpaper(activeImage.content)) {
-      alert("Masaüstü duvar kağıdı başarıyla güncellendi!");
+  const handleSetWallpaper = async () => {
+    if (!openImage) return;
+    if (setWallpaper(source)) {
+      notify({
+        appId: "imageviewer",
+        appName: "Fotoğraflar",
+        title: "Masaüstü arka planı değiştirildi",
+        body: openImage.name,
+      });
     } else {
-      alert(
-        "Duvar kağıdı bu oturum için uygulandı ancak depolama alanı dolu olduğu için kaydedilemedi.",
+      await osAlert(
+        "Arka plan kaydedilemedi",
+        "Depolama alanı dolu. Resim yalnızca bu oturum boyunca arka plan olarak kalacak.",
       );
     }
   };
 
-  const handleDelete = () => {
-    if (!activeImage) return;
-    if (
-      confirm(
-        `"${activeImage.name}" resmini silmek istediğinizden emin misiniz?`,
-      )
-    ) {
-      deleteNode(activeImage.filePath, activeImage.name);
-
-      // Reset view
-      setActiveImage(null);
-      setIsGalleryView(true);
-    }
-  };
-
-  const handleSelectImage = (img: ImageFile) => {
-    setActiveImage(img);
-    setIsGalleryView(false);
+  const handleDelete = async () => {
+    if (!openImage) return;
+    const inBin = openImage.filePath[0] === RECYCLE_BIN;
+    const agreed = await osConfirm({
+      title: "Resmi sil",
+      body: inBin
+        ? `"${openImage.name}" kalıcı olarak silinsin mi?`
+        : `"${openImage.name}" Geri Dönüşüm Kutusu'na taşınsın mı?`,
+      confirmLabel: "Sil",
+    });
+    if (!agreed) return;
+    const problem = deleteNode(openImage.filePath, openImage.name);
+    if (problem) await osAlert("Resim silinemedi", problem);
+    else setOpenImage(null);
   };
 
   return (
     <div className="imageviewer-container">
-      {/* Dynamic Header toolbar */}
       <div className="imageviewer-toolbar">
-        {isGalleryView ? (
+        {openImage ? (
           <>
-            <span className="imageviewer-title">Fotoğraflar - Galeri</span>
-            <div />
-          </>
-        ) : (
-          <>
-            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+            <div className="imageviewer-heading">
               <button
+                type="button"
                 className="imageviewer-btn"
-                onClick={() => setIsGalleryView(true)}
-                title="Galeriye Dön"
+                onClick={() => setOpenImage(null)}
+                title="Galeriye dön"
+                aria-label="Galeriye dön"
               >
-                <ChevronLeft size={14} /> Galeri
+                <ChevronLeft size={14} /> <span>Galeri</span>
               </button>
-              <span className="imageviewer-title">{activeImage?.name}</span>
+              <span className="imageviewer-title" title={openImage.name}>
+                {openImage.name}
+              </span>
             </div>
 
             <div className="imageviewer-actions">
               <button
+                type="button"
                 className="imageviewer-btn accent"
-                onClick={handleSetWallpaper}
-                title="Arka Plan Yap"
+                onClick={() => void handleSetWallpaper()}
+                disabled={!canShow}
+                title="Masaüstü arka planı yap"
+                aria-label="Masaüstü arka planı yap"
               >
-                <Wallpaper size={14} /> Duvar Kağıdı Yap
+                <Wallpaper size={14} /> <span>Arka plan yap</span>
               </button>
               <button
-                className="imageviewer-btn"
-                onClick={handleDelete}
-                style={{ color: "#ff4d4d" }}
-                title="Resmi Sil"
+                type="button"
+                className="imageviewer-btn danger"
+                onClick={() => void handleDelete()}
+                disabled={storedContent === undefined}
+                title="Sil"
+                aria-label="Resmi sil"
               >
-                <Trash2 size={14} /> Sil
+                <Trash2 size={14} /> <span>Sil</span>
               </button>
             </div>
           </>
+        ) : (
+          <span className="imageviewer-title">Galeri</span>
         )}
       </div>
 
-      {/* Main content router */}
-      {isGalleryView ? (
-        <div className="imageviewer-gallery">
-          <h4 className="gallery-title">Tüm Fotoğraflar</h4>
-          {galleryImages.length > 0 ? (
-            <div className="gallery-grid">
-              {galleryImages.map((img, idx) => (
-                <div
-                  key={idx}
-                  className="gallery-card"
-                  onClick={() => handleSelectImage(img)}
-                >
-                  <div
-                    className="gallery-card-thumb"
-                    style={{ backgroundImage: `url(${img.content})` }}
-                  />
-                  <div className="gallery-card-name">{img.name}</div>
-                </div>
-              ))}
-            </div>
+      {openImage ? (
+        <div className="imageviewer-viewport">
+          {canShow ? (
+            <img
+              src={source}
+              alt={openImage.name}
+              className="imageviewer-img"
+              onError={() => setBrokenSource(source)}
+            />
           ) : (
-            <div className="gallery-empty">
-              <Image size={40} style={{ opacity: 0.3, marginBottom: "10px" }} />
-              <span>Sistemde kayıtlı fotoğraf bulunamadı.</span>
-              <span
-                style={{ fontSize: "11px", marginTop: "5px", opacity: 0.6 }}
-              >
-                MS Paint veya Kamera uygulamasıyla çizimler kaydedebilirsiniz.
-              </span>
+            <div className="gallery-empty" role="alert">
+              <Image size={40} />
+              <span>Bu resim görüntülenemiyor.</span>
+              <small>Dosya boş, bozuk, silinmiş veya desteklenmeyen bir biçimde olabilir.</small>
             </div>
           )}
         </div>
       ) : (
-        <div className="imageviewer-viewport">
-          {activeImage?.content && (
-            <img
-              src={activeImage.content}
-              alt={activeImage.name}
-              className="imageviewer-img"
-            />
+        <div className="imageviewer-gallery">
+          <h2 className="gallery-title">Tüm fotoğraflar</h2>
+          {gallery.length > 0 ? (
+            <div className="gallery-grid">
+              {gallery.map((image) => (
+                <button
+                  type="button"
+                  key={[...image.filePath, image.name].join("/")}
+                  className="gallery-card"
+                  onClick={() => setOpenImage(image)}
+                  title={image.name}
+                >
+                  <img
+                    src={imageSource(image.content)}
+                    alt=""
+                    className="gallery-card-thumb"
+                    loading="lazy"
+                  />
+                  <span className="gallery-card-name">{image.name}</span>
+                </button>
+              ))}
+            </div>
+          ) : (
+            <div className="gallery-empty">
+              <Image size={40} />
+              <span>Kayıtlı fotoğraf yok.</span>
+              <small>MS Paint ile çizim yapabilir veya Kamera ile fotoğraf çekebilirsiniz.</small>
+            </div>
           )}
         </div>
       )}

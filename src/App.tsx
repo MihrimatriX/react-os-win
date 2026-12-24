@@ -5,7 +5,7 @@ import { WindowProvider, useWindow } from "./context/WindowContext";
 import { AppHost } from "./appRegistry";
 
 // Boot Screens
-import { MSIBios } from "./components/Boot/MSIBios";
+import { MSIBios } from "./components/Boot/BiosPost";
 import LoadingScreen from "./components/Boot/LoadingScreen";
 import LoginScreen from "./components/Boot/LoginScreen";
 
@@ -19,7 +19,11 @@ import CalendarPanel from "./components/Taskbar/CalendarPanel";
 import WidgetsPanel from "./components/Taskbar/WidgetsPanel";
 import TaskView from "./components/Taskbar/TaskView";
 import { useMicaSource } from "./hooks/useMicaSource";
+import { useNarrator } from "./hooks/useNarrator";
 import ToastHost from "./components/Notifications/ToastHost";
+import DialogHost from "./components/Common/DialogHost";
+import { usePreferences } from "./preferences";
+import { notify } from "./notifications";
 import SnapAssist from "./components/Window/SnapAssist";
 import AltTabSwitcher from "./components/Window/AltTabSwitcher";
 
@@ -27,15 +31,23 @@ const OSContent: React.FC = () => {
   const {
     bootStage,
     isShutdown,
+    isLocked,
+    lockSystem,
     isStartOpen,
     setStartOpen,
+    isQuickSettingsOpen,
+    isCalendarOpen,
+    isWidgetsOpen,
     isTaskViewOpen,
     setTaskViewOpen,
     closeSystemPanels,
     brightness,
+    volume,
     wallpaper,
   } = useSystem();
+  const { nightLight, narrator } = usePreferences();
   useMicaSource(wallpaper);
+  useNarrator(narrator, volume);
   const {
     windows,
     allWindows,
@@ -54,6 +66,7 @@ const OSContent: React.FC = () => {
   } = useWindow();
   const metaKeyUsedAsModifier = useRef(false);
   const projectsAutoOpened = useRef(false);
+  const chimePlayed = useRef(false);
 
   // Boot/desktop hazır olunca Projelerim penceresini otomatik aç (sayfa başına bir kez;
   // kilitle → giriş sonrası kullanıcının kapattığı pencere tekrar açılmasın)
@@ -61,14 +74,48 @@ const OSContent: React.FC = () => {
     if (bootStage !== "desktop" || projectsAutoOpened.current) return;
     const timer = window.setTimeout(() => {
       projectsAutoOpened.current = true;
-      if (!windows.some((w) => w.appId === "projects")) openApp("projects");
+      if (!allWindows.some((w) => w.appId === "projects")) openApp("projects");
     }, 550);
     return () => window.clearTimeout(timer);
-  }, [bootStage, openApp, windows]);
+  }, [bootStage, openApp, allWindows]);
+
+  // The browser's own menu only belongs on text: to paste, copy or spell-check.
+  useEffect(() => {
+    const onContextMenu = (event: MouseEvent) => {
+      const target = event.target as HTMLElement | null;
+      const onText =
+        target?.closest?.("input, textarea, [contenteditable='true']") ||
+        document.getSelection()?.toString();
+      if (!onText) event.preventDefault();
+    };
+    document.addEventListener("contextmenu", onContextMenu);
+    return () => document.removeEventListener("contextmenu", onContextMenu);
+  }, []);
 
   useEffect(() => {
-    if (bootStage === "desktop") {
+    let lastShown = 0;
+    const onStorageError = () => {
+      if (Date.now() - lastShown < 30_000) return;
+      lastShown = Date.now();
+      notify({
+        appId: "explorer",
+        appName: "Depolama",
+        title: "Disk alanı yetersiz",
+        body: "Son değişiklikler kaydedilemedi. Yer açmak için dosya silin.",
+      });
+    };
+    window.addEventListener("vfs-storage-error", onStorageError);
+    return () => window.removeEventListener("vfs-storage-error", onStorageError);
+  }, []);
+
+  // Once per boot, not on every unlock; silent when muted.
+  useEffect(() => {
+    if (bootStage === "bios") chimePlayed.current = false;
+    if (bootStage === "desktop" && !chimePlayed.current) {
       const playStartupChime = () => {
+        chimePlayed.current = true;
+        // Browsers stay silent until the page has been clicked or typed in.
+        if (volume === 0 || navigator.userActivation?.hasBeenActive === false) return;
         try {
           const AudioCtx =
             window.AudioContext ||
@@ -86,7 +133,7 @@ const OSContent: React.FC = () => {
             osc.frequency.setValueAtTime(freq, ctx.currentTime + delays[idx]);
             gain.gain.setValueAtTime(0, ctx.currentTime + delays[idx]);
             gain.gain.linearRampToValueAtTime(
-              0.08,
+              0.1 * (volume / 100),
               ctx.currentTime + delays[idx] + 0.18,
             );
             gain.gain.exponentialRampToValueAtTime(
@@ -108,14 +155,22 @@ const OSContent: React.FC = () => {
       const timer = setTimeout(playStartupChime, 250);
       return () => clearTimeout(timer);
     }
-  }, [bootStage]);
+  }, [bootStage, volume]);
 
   useEffect(() => {
     if (bootStage !== "desktop") return;
 
+    // On a Mac, Cmd+arrows and Cmd+D/E/I belong to the text being edited.
+    const isMac = /mac/i.test(navigator.platform);
+
     const handleKeyDown = (e: KeyboardEvent) => {
       const key = e.key.toLowerCase();
-      if (e.metaKey && key !== "meta") metaKeyUsedAsModifier.current = true;
+      if (key === "meta") {
+        // A fresh press; an earlier keyup may have been lost to the browser.
+        if (!e.repeat) metaKeyUsedAsModifier.current = false;
+      } else if (e.metaKey) {
+        metaKeyUsedAsModifier.current = true;
+      }
 
       if (e.altKey && e.key === "F4") {
         e.preventDefault();
@@ -125,6 +180,7 @@ const OSContent: React.FC = () => {
 
       if (e.ctrlKey && e.shiftKey && e.key === "Escape") {
         e.preventDefault();
+        closeSystemPanels();
         openApp("taskmgr");
         return;
       }
@@ -135,6 +191,12 @@ const OSContent: React.FC = () => {
       }
 
       if (!e.metaKey || e.repeat) return;
+      if (
+        isMac &&
+        (e.target as HTMLElement | null)?.closest?.("input, textarea, [contenteditable='true']")
+      ) {
+        return;
+      }
 
       if (e.ctrlKey) {
         if (key === "d") {
@@ -156,10 +218,15 @@ const OSContent: React.FC = () => {
         toggleShowDesktop();
       } else if (key === "e") {
         e.preventDefault();
+        closeSystemPanels();
         openApp("explorer");
       } else if (key === "i") {
         e.preventDefault();
+        closeSystemPanels();
         openApp("settings");
+      } else if (key === "l") {
+        e.preventDefault();
+        lockSystem();
       } else if (e.key === "Tab") {
         e.preventDefault();
         setTaskViewOpen(!isTaskViewOpen);
@@ -193,9 +260,16 @@ const OSContent: React.FC = () => {
       metaKeyUsedAsModifier.current = false;
     };
 
+    // Win/Cmd+click (multi-select) is a modifier use too.
+    const handlePointerDown = (e: PointerEvent) => {
+      if (e.metaKey) metaKeyUsedAsModifier.current = true;
+    };
+
     window.addEventListener("keydown", handleKeyDown);
     window.addEventListener("keyup", handleKeyUp);
+    window.addEventListener("pointerdown", handlePointerDown, true);
     return () => {
+      window.removeEventListener("pointerdown", handlePointerDown, true);
       window.removeEventListener("keydown", handleKeyDown);
       window.removeEventListener("keyup", handleKeyUp);
     };
@@ -215,6 +289,7 @@ const OSContent: React.FC = () => {
     currentDesktopId,
     openApp,
     closeSystemPanels,
+    lockSystem,
     isTaskViewOpen,
     setTaskViewOpen,
     isStartOpen,
@@ -246,20 +321,24 @@ const OSContent: React.FC = () => {
     );
   }
 
-  switch (bootStage) {
-    case "bios":
-      return <MSIBios />;
-    case "loading":
-      return <LoadingScreen />;
-    case "login":
-      return <LoginScreen />;
-    case "desktop":
-      return (
+  // Locking keeps the session (and any unsaved work) alive behind the login
+  // screen; at boot there is no session yet.
+  const isDesktopMounted = bootStage === "desktop" || (bootStage === "login" && isLocked);
+  const isPanelOpen =
+    isStartOpen || isQuickSettingsOpen || isCalendarOpen || isWidgetsOpen || isTaskViewOpen;
+
+  return (
+    <>
+      {bootStage === "bios" && <MSIBios />}
+      {bootStage === "loading" && <LoadingScreen />}
+      {isDesktopMounted && (
         <div
+          className={isPanelOpen ? "panel-open" : undefined}
+          inert={bootStage !== "desktop"}
           style={{
             position: "relative",
             width: "100vw",
-            height: "100vh",
+            height: "100dvh",
             overflow: "hidden",
           }}
         >
@@ -280,20 +359,25 @@ const OSContent: React.FC = () => {
           <CalendarPanel />
           <ToastHost />
           <SnapAssist />
-          <AltTabSwitcher />
+          {bootStage === "desktop" && <AltTabSwitcher />}
           <WidgetsPanel />
           <TaskView />
           <Taskbar />
+        </div>
+      )}
+      {bootStage === "login" && <LoginScreen />}
+      {(bootStage === "desktop" || bootStage === "login") && (
+        <>
+          {nightLight && <div className="night-light-overlay" aria-hidden="true" />}
           <div
             className="screen-brightness-overlay"
             style={{ opacity: ((100 - brightness) / 100) * 0.62 }}
             aria-hidden="true"
           />
-        </div>
-      );
-    default:
-      return <MSIBios />;
-  }
+        </>
+      )}
+    </>
+  );
 };
 
 export const App: React.FC = () => {
@@ -302,6 +386,7 @@ export const App: React.FC = () => {
       <FSProvider>
         <WindowProvider>
           <OSContent />
+          <DialogHost />
         </WindowProvider>
       </FSProvider>
     </SystemProvider>

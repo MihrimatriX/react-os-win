@@ -1,6 +1,7 @@
 .desktop-area {
   width: 100vw;
-  height: calc(100dvh - var(--taskbar-height));
+  /* Reaches under the translucent taskbar, as the real wallpaper does. */
+  height: 100dvh;
   background-size: cover;
   background-position: center;
   position: relative; /* ponytail: anchor absolute windows to desktop, not outer shell */
@@ -13,11 +14,20 @@
   background-color: #0b1a3a;
 }
 
+[data-theme="light"] .desktop-area--live {
+  background-color: #d6e8ff;
+}
+
 .desktop-icons-container {
   width: 100%;
-  height: 100%;
+  height: calc(100% - var(--taskbar-height));
   position: relative;
   z-index: 1;
+  /* Phone-width screens hold more icons than fit; swipe or wheel sideways */
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  outline: none;
 }
 
 /* Win11 desktop icon: single thin rounded selection around glyph + label */
@@ -45,17 +55,43 @@
 }
 
 
-/* Selection border is the sole focus ring - avoid global 2px outline double-border
-.desktop-icon-wrapper:focus,
-.desktop-icon-wrapper:focus-visible {
+/* Clicking shows the selection only; keyboard focus adds a ring */
+.desktop-icon-wrapper:focus {
   outline: none;
-  box-shadow: none;
 }
+
+.desktop-icon-wrapper:focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: -2px;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.55);
+}
+
 .desktop-icon-wrapper.dragging {
   transition: none;
-  opacity: 0.85;
-  transform: scale(1.04);
-  filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.28));
+  opacity: 0.75;
+  pointer-events: none;
+}
+
+.drag-hint {
+  position: fixed;
+  z-index: 100000;
+  padding: 3px 8px;
+  pointer-events: none;
+  color: #1f1f1f;
+  font-size: var(--type-caption);
+  white-space: nowrap;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.25);
+  border-radius: 3px;
+}
+
+.desktop-icon-wrapper[data-drop-over] {
+  background-color: color-mix(in srgb, var(--accent-base, #0078d4) 45%, transparent);
+  border-color: rgba(255, 255, 255, 0.7);
+}
+
+.desktop-icon-wrapper.cut .desktop-icon-visual {
+  opacity: 0.5;
 }
 
 /* Hover: light acrylic wash, same single rect (no label box) */
@@ -74,7 +110,6 @@
   background-color: color-mix(in srgb, var(--accent-base, #0078d4) 28%, transparent);
   border-color: rgba(96, 170, 255, 0.55);
   backdrop-filter: blur(8px) saturate(140%);
-  -webkit-backdrop-filter: blur(8px) saturate(140%);
 }
 
 .desktop-icon-wrapper.selected:hover {
@@ -110,69 +145,6 @@
 .desktop-icon-visual svg {
   display: block;
   shape-rendering: geometricPrecision;
-}
-
-.desktop-web-shortcut-icon {
-  width: 48px;
-  height: 48px;
-  position: relative;
-  display: grid;
-  place-items: center;
-}
-
-.desktop-web-shortcut-icon > img,
-.desktop-project-favicon {
-  width: 48px;
-  height: 48px;
-  object-fit: contain;
-  border-radius: 10px;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
-}
-
-.desktop-web-shortcut-icon.has-favicon .desktop-project-favicon {
-  width: 48px;
-  height: 48px;
-}
-
-.desktop-shortcut-fallback {
-  display: grid;
-  place-items: center;
-}
-
-.desktop-web-shortcut-icon.has-favicon .desktop-shortcut-fallback {
-  display: none !important;
-}
-
-.desktop-web-shortcut-icon.has-favicon .desktop-project-favicon {
-  display: block;
-}
-
-.desktop-web-shortcut-icon > img:not(.desktop-project-favicon) {
-  position: absolute;
-  inset: 5px;
-  width: 38px;
-  height: 38px;
-  object-fit: contain;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
-}
-
-/* Win11 shortcut overlay: white tile with a curved blue arrow, bottom-left */
-.desktop-shortcut-badge {
-  position: absolute;
-  left: -1px;
-  bottom: -1px;
-  width: 16px;
-  height: 16px;
-  display: grid;
-  place-items: center;
-  color: #0b5cab;
-  background: #ffffff;
-  border: 1px solid rgba(0, 0, 0, 0.18);
-  border-radius: 3px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
 }
 
 /* Label lives inside the same selection rect — no separate filled box */
@@ -212,6 +184,15 @@
     0 0 3px rgba(0, 0, 0, 0.95),
     0 1px 2px rgba(0, 0, 0, 0.9),
     0 2px 6px rgba(0, 0, 0, 0.55);
+}
+
+/* The live wallpaper is pale in the light theme: dark text, light glow */
+[data-theme="light"] .desktop-area--live .desktop-icon-label {
+  color: #1b1b1b;
+  text-shadow:
+    0 0 3px rgba(255, 255, 255, 0.95),
+    0 0 6px rgba(255, 255, 255, 0.8),
+    0 0 10px rgba(255, 255, 255, 0.5);
 }
 
 .desktop-selection-marquee {

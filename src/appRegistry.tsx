@@ -16,17 +16,17 @@ export type AppHostProps = {
   onClose: () => void;
 };
 
-type AnyProps = Record<string, unknown>;
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- each app declares the subset of host props it uses
+type AppModule = { default: ComponentType<any> };
 
 function wrapApp(
-  loader: () => Promise<{ default: ComponentType<AnyProps> }>,
-  pickProps: (host: AppHostProps) => AnyProps = () => ({}),
+  loader: () => Promise<AppModule>,
 ): LazyExoticComponent<ComponentType<AppHostProps>> {
   return lazy(async () => {
     const mod = await loader();
-    const Inner = mod.default as ComponentType<AnyProps>;
-    const Wrapped: ComponentType<AppHostProps> = (host) => (
-      <Inner {...pickProps(host)} />
+    const Inner = mod.default;
+    const Wrapped: ComponentType<AppHostProps> = ({ winId, params }) => (
+      <Inner winId={winId} params={params} />
     );
     Wrapped.displayName = `LazyApp(${Inner.displayName || Inner.name || "App"})`;
     return { default: Wrapped };
@@ -38,45 +38,24 @@ export const APP_REGISTRY: Record<
   string,
   LazyExoticComponent<ComponentType<AppHostProps>>
 > = {
-  explorer: wrapApp(
-    () => import("./components/Apps/FileExplorer") as unknown as Promise<{ default: ComponentType<AnyProps> }>,
-    ({ winId, params }) => ({ winId, params }),
-  ),
-  notepad: wrapApp(
-    () => import("./components/Apps/Notepad") as unknown as Promise<{ default: ComponentType<AnyProps> }>,
-    ({ winId, params }) => ({ winId, params }),
-  ),
-  settings: wrapApp(
-    () => import("./components/Apps/Settings") as unknown as Promise<{ default: ComponentType<AnyProps> }>,
-    ({ params }) => ({ params }),
-  ),
-  calculator: wrapApp(() => import("./components/Apps/Calculator") as unknown as Promise<{ default: ComponentType<AnyProps> }>),
-  cmd: wrapApp(
-    () => import("./components/Apps/Terminal") as unknown as Promise<{ default: ComponentType<AnyProps> }>,
-    ({ winId }) => ({ winId }),
-  ),
-  edge: wrapApp(
-    () => import("./components/Apps/Edge") as unknown as Promise<{ default: ComponentType<AnyProps> }>,
-    ({ winId, params }) => ({ winId, params }),
-  ),
-  paint: wrapApp(() => import("./components/Apps/Paint") as unknown as Promise<{ default: ComponentType<AnyProps> }>),
-  vscode: wrapApp(
-    () => import("./components/Apps/VSCode") as unknown as Promise<{ default: ComponentType<AnyProps> }>,
-    ({ params }) => ({ params }),
-  ),
-  minesweeper: wrapApp(() => import("./components/Apps/Minesweeper") as unknown as Promise<{ default: ComponentType<AnyProps> }>),
-  camera: wrapApp(() => import("./components/Apps/Camera") as unknown as Promise<{ default: ComponentType<AnyProps> }>),
-  imageviewer: wrapApp(
-    () => import("./components/Apps/ImageViewer") as unknown as Promise<{ default: ComponentType<AnyProps> }>,
-    ({ params }) => ({ params }),
-  ),
-  store: wrapApp(() => import("./components/Apps/Store") as unknown as Promise<{ default: ComponentType<AnyProps> }>),
-  copilot: wrapApp(() => import("./components/Apps/Copilot") as unknown as Promise<{ default: ComponentType<AnyProps> }>),
-  taskmgr: wrapApp(() => import("./components/Apps/TaskManager") as unknown as Promise<{ default: ComponentType<AnyProps> }>),
-  weather: wrapApp(() => import("./components/Apps/Weather") as unknown as Promise<{ default: ComponentType<AnyProps> }>),
-  fdm: wrapApp(() => import("./components/Apps/FreeDownloadManager") as unknown as Promise<{ default: ComponentType<AnyProps> }>),
-  torrent: wrapApp(() => import("./components/Apps/TorrentClient") as unknown as Promise<{ default: ComponentType<AnyProps> }>),
-  projects: wrapApp(() => import("./components/Apps/Projects") as unknown as Promise<{ default: ComponentType<AnyProps> }>),
+  explorer: wrapApp(() => import("./components/Apps/FileExplorer")),
+  notepad: wrapApp(() => import("./components/Apps/Notepad")),
+  settings: wrapApp(() => import("./components/Apps/Settings")),
+  calculator: wrapApp(() => import("./components/Apps/Calculator")),
+  cmd: wrapApp(() => import("./components/Apps/Terminal")),
+  edge: wrapApp(() => import("./components/Apps/Edge")),
+  paint: wrapApp(() => import("./components/Apps/Paint")),
+  vscode: wrapApp(() => import("./components/Apps/VSCode")),
+  minesweeper: wrapApp(() => import("./components/Apps/Minesweeper")),
+  camera: wrapApp(() => import("./components/Apps/Camera")),
+  imageviewer: wrapApp(() => import("./components/Apps/ImageViewer")),
+  store: wrapApp(() => import("./components/Apps/Store")),
+  copilot: wrapApp(() => import("./components/Apps/Copilot")),
+  taskmgr: wrapApp(() => import("./components/Apps/TaskManager")),
+  weather: wrapApp(() => import("./components/Apps/Weather")),
+  fdm: wrapApp(() => import("./components/Apps/FreeDownloadManager")),
+  torrent: wrapApp(() => import("./components/Apps/TorrentClient")),
+  projects: wrapApp(() => import("./components/Apps/Projects")),
   bios: lazy(async () => {
     const mod = await import("./components/Boot/MSIBios");
     const Bios: ComponentType<AppHostProps> = ({ onClose }) => (

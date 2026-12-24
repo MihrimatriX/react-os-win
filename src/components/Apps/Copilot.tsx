@@ -2,7 +2,10 @@ import React, { useState, useEffect, useRef } from "react";
 import { useSystem } from "../../context/SystemContext";
 import { useWindow } from "../../context/WindowContext";
 import { getAppDefinition } from "../../appCatalog";
+import { WALLPAPERS } from "../../wallpapers";
 import { Send, Sparkles } from "../Common/FluentIcons";
+import { AppWindowIcon } from "../Common/Win11Icons";
+import { parseCommand, pickOther } from "./copilotCommands";
 import "./copilot.css";
 
 interface Message {
@@ -10,15 +13,14 @@ interface Message {
   text: string;
 }
 
-const WALLPAPERS = [
-  "https://images.unsplash.com/photo-1620121692029-d088224ddc74?w=1920&q=80",
-  "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=1920&q=80",
-  "https://images.unsplash.com/photo-1634017839464-5c339ebe3cb4?w=1920&q=80",
-  "https://images.unsplash.com/photo-1604871000636-074fa5117945?w=1920&q=80",
-];
+const Avatar = () => (
+  <span className="chat-avatar" aria-hidden="true">
+    <AppWindowIcon appId="copilot" size={24} />
+  </span>
+);
 
 export const CopilotApp: React.FC = () => {
-  const { toggleTheme, setWallpaper, installedAppIds } = useSystem();
+  const { theme, setTheme, wallpaper, setWallpaper, installedAppIds, isOnline } = useSystem();
   const { openApp, minimizeAllWindows } = useWindow();
   const replyTimersRef = useRef<Set<number>>(new Set());
 
@@ -28,12 +30,42 @@ export const CopilotApp: React.FC = () => {
     return () => timers.forEach((timer) => window.clearTimeout(timer));
   }, []);
 
-  const launch = (appId: string, okReply: string) => {
+  const launch = (appId: string) => {
+    const { title } = getAppDefinition(appId);
     if (appId !== "store" && !installedAppIds.includes(appId)) {
-      return `${getAppDefinition(appId).title} yüklü değil. Microsoft Store'dan yükleyebilirsiniz.`;
+      return `${title} yüklü değil. Microsoft Store'dan yükleyebilirsiniz.`;
     }
     openApp(appId);
-    return okReply;
+    return `${title} uygulamasını açıyorum.`;
+  };
+
+  /** Runs what was asked and returns the answer. */
+  const answer = (text: string): string => {
+    if (!isOnline) {
+      return "Şu anda çevrimdışısınız. Yanıt verebilmem için internet bağlantısı gerekiyor. Hızlı ayarlardan Wi-Fi'yi açıp yeniden deneyin.";
+    }
+    const command = parseCommand(text);
+    switch (command.type) {
+      case "open":
+        return launch(command.appId);
+      case "theme": {
+        const next =
+          command.theme === "toggle" ? (theme === "dark" ? "light" : "dark") : command.theme;
+        const name = next === "dark" ? "koyu" : "açık";
+        if (next === theme) return `Windows zaten ${name} temada.`;
+        setTheme(next);
+        return `Windows'u ${name} temaya geçiriyorum.`;
+      }
+      case "wallpaper": {
+        setWallpaper(pickOther(WALLPAPERS, wallpaper));
+        return "Masaüstü arka planınızı değiştirdim.";
+      }
+      case "minimize":
+        minimizeAllWindows();
+        return "Tüm pencereleri küçültüp masaüstünü gösteriyorum.";
+      default:
+        return "Size uygulamaları açmada, temayı veya duvar kağıdını değiştirmede ve pencereleri küçültmede yardımcı olabilirim. Örneğin \"Hesap Makinesini aç\" ya da \"Koyu temaya geç\" yazabilirsiniz.";
+    }
   };
 
   const [messages, setMessages] = useState<Message[]>([
@@ -44,92 +76,23 @@ export const CopilotApp: React.FC = () => {
   ]);
   const [inputVal, setInputVal] = useState("");
   const [isTyping, setIsTyping] = useState(false);
-  const chatEndRef = useRef<HTMLDivElement>(null);
+  const chatRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll to bottom on new messages
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    const chat = chatRef.current;
+    chat?.scrollTo({ top: chat.scrollHeight, behavior: "smooth" });
   }, [messages, isTyping]);
 
   const handleSend = (text: string) => {
-    if (!text.trim()) return;
-
-    // Add user message
-    const nextMessages = [...messages, { sender: "user", text } as Message];
-    setMessages(nextMessages);
+    if (!text.trim() || isTyping) return;
+    setMessages((prev) => [...prev, { sender: "user", text }]);
     setInputVal("");
     setIsTyping(true);
 
-    // Simulate AI response calculation
     const timer = window.setTimeout(() => {
       replyTimersRef.current.delete(timer);
-      let reply = "";
-      // Both forms: tr-TR handles "KARANLIK"/"İ", plain handles English "I".
-      const query = `${text.toLowerCase()} ${text.toLocaleLowerCase("tr-TR")}`;
-
-      if (query.includes("hesap makinesi") || query.includes("calculator")) {
-        reply = launch("calculator", "Hesap Makinesi uygulamasını açıyorum.");
-      } else if (
-        query.includes("terminal") ||
-        query.includes("cmd") ||
-        query.includes("komut satırı")
-      ) {
-        reply = launch("cmd", "Terminal uygulamasını çalıştırıyorum.");
-      } else if (query.includes("not defteri") || query.includes("notepad")) {
-        reply = launch("notepad", "Not Defteri uygulamasını açıyorum.");
-      } else if (query.includes("paint") || query.includes("çizim")) {
-        reply = launch("paint", "MS Paint uygulamasını açıyorum.");
-      } else if (query.includes("ayarlar") || query.includes("settings")) {
-        reply = launch("settings", "Sistem Ayarları uygulamasını açıyorum.");
-      } else if (
-        query.includes("tarayıcı") ||
-        query.includes("chrome") ||
-        query.includes("edge")
-      ) {
-        reply = launch("edge", "Google Chrome tarayıcısını açıyorum.");
-      } else if (query.includes("hava durumu") || query.includes("weather")) {
-        reply = launch("weather", "Hava Durumu uygulamasını açıyorum.");
-      } else if (
-        query.includes("görev yöneticisi") ||
-        query.includes("task manager") ||
-        query.includes("taskmgr")
-      ) {
-        reply = launch("taskmgr", "Görev Yöneticisi uygulamasını açıyorum.");
-      } else if (
-        query.includes("mağaza") ||
-        query.includes("store") ||
-        query.includes("microsoft store")
-      ) {
-        reply = launch("store", "Microsoft Store mağazasını açıyorum.");
-      } else if (
-        query.includes("karanlık mod") ||
-        query.includes("açık mod") ||
-        query.includes("tema") ||
-        query.includes("theme")
-      ) {
-        reply = "Sistem temasını değiştiriyorum.";
-        toggleTheme();
-      } else if (
-        query.includes("duvar kağıdı") ||
-        query.includes("arka plan") ||
-        query.includes("wallpaper")
-      ) {
-        reply = "Masaüstü duvar kağıdını sizin için değiştiriyorum.";
-        const randWall =
-          WALLPAPERS[Math.floor(Math.random() * WALLPAPERS.length)];
-        setWallpaper(randWall);
-      } else if (
-        query.includes("küçült") ||
-        query.includes("pencereleri") ||
-        query.includes("minimize")
-      ) {
-        reply = "Tüm pencereleri küçültüp masaüstünü temizliyorum.";
-        minimizeAllWindows();
-      } else {
-        reply =
-          "Windows 11 simülatöründe size yardımcı olmaktan mutluluk duyarım! Uygulamaları Microsoft Store'dan yükleyebilir, sürükle-bırak ile masaüstü simgelerini taşıyabilir ya da sol alttaki Widget panelini inceleyebilirsiniz. Başka bir komut çalıştırmak ister misiniz?";
-      }
-
+      const reply = answer(text);
       setMessages((prev) => [...prev, { sender: "copilot", text: reply }]);
       setIsTyping(false);
     }, 1000);
@@ -137,11 +100,11 @@ export const CopilotApp: React.FC = () => {
   };
 
   const suggestions = [
-    { text: "Hesap Makinesini Aç", action: "Hesap Makinesini aç" },
-    { text: "Temayı Değiştir", action: "Temayı değiştir" },
-    { text: "Hava Durumunu Aç", action: "Hava durumunu aç" },
-    { text: "Duvar Kağıdını Değiştir", action: "Duvar kağıdını değiştir" },
-    { text: "Tüm Pencereleri Küçült", action: "Tüm pencereleri küçült" },
+    "Hesap Makinesini aç",
+    theme === "dark" ? "Açık temaya geç" : "Koyu temaya geç",
+    installedAppIds.includes("weather") ? "Hava Durumunu aç" : "Microsoft Store'u aç",
+    "Duvar kağıdını değiştir",
+    "Tüm pencereleri küçült",
   ];
 
   return (
@@ -151,15 +114,15 @@ export const CopilotApp: React.FC = () => {
         <Sparkles className="copilot-header-icon animate-pulse" size={18} />
         <div className="copilot-header-info">
           <h3>Windows Copilot</h3>
-          <span>Yapay Zeka Yardımcınız</span>
+          <span>{isOnline ? "Yapay zeka yardımcınız" : "Çevrimdışı"}</span>
         </div>
       </div>
 
       {/* Chat Messages */}
-      <div className="copilot-chat-area">
+      <div className="copilot-chat-area" ref={chatRef} role="log" aria-label="Sohbet">
         {messages.map((msg, idx) => (
           <div key={idx} className={`chat-bubble-row ${msg.sender}`}>
-            {msg.sender === "copilot" && <div className="chat-avatar">🌀</div>}
+            {msg.sender === "copilot" && <Avatar />}
             <div
               className={`chat-bubble ${msg.sender === "user" ? "glass-accent" : "glass"}`}
             >
@@ -169,26 +132,27 @@ export const CopilotApp: React.FC = () => {
         ))}
         {isTyping && (
           <div className="chat-bubble-row copilot">
-            <div className="chat-avatar">🌀</div>
-            <div className="chat-bubble typing glass">
+            <Avatar />
+            <div className="chat-bubble typing glass" role="status" aria-label="Copilot yazıyor">
               <span className="dot" />
               <span className="dot" />
               <span className="dot" />
             </div>
           </div>
         )}
-        <div ref={chatEndRef} />
       </div>
 
       {/* Suggestion Chips */}
       <div className="copilot-suggestions">
-        {suggestions.map((s, idx) => (
+        {suggestions.map((text) => (
           <button
-            key={idx}
-            className="suggestion-chip glass"
-            onClick={() => handleSend(s.action)}
+            type="button"
+            key={text}
+            className="suggestion-chip"
+            onClick={() => handleSend(text)}
+            disabled={isTyping}
           >
-            {s.text}
+            {text}
           </button>
         ))}
       </div>
@@ -203,14 +167,17 @@ export const CopilotApp: React.FC = () => {
       >
         <input
           type="text"
-          placeholder="Copilot'a sorun veya bir eylem yazın..."
+          placeholder="Copilot'a sorun veya bir eylem yazın"
+          aria-label="Copilot'a mesaj"
           value={inputVal}
           onChange={(e) => setInputVal(e.target.value)}
         />
         <button
           type="submit"
           className="copilot-send-btn"
-          disabled={!inputVal.trim()}
+          disabled={!inputVal.trim() || isTyping}
+          aria-label="Gönder"
+          title="Gönder"
         >
           <Send size={14} />
         </button>

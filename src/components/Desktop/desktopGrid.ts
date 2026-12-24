@@ -1,10 +1,11 @@
+import { taskbarHeight } from "../../taskbarMetrics";
+
 export const DESKTOP_GRID = {
   origin: 20,
   cellW: 100,
   cellH: 110,
   iconW: 96,
   iconH: 106,
-  taskbarH: 48,
 };
 
 export type GridPoint = { x: number; y: number };
@@ -13,13 +14,14 @@ export type DesktopLayoutNode = {
   name: string;
   type?: string;
   appId?: string;
+  target?: string[];
   x?: number;
   y?: number;
 };
 
 export function desktopInnerHeight(): number {
   if (typeof window === "undefined") return 720;
-  return Math.max(DESKTOP_GRID.cellH + DESKTOP_GRID.origin, window.innerHeight - DESKTOP_GRID.taskbarH);
+  return Math.max(DESKTOP_GRID.cellH + DESKTOP_GRID.origin, window.innerHeight - taskbarHeight());
 }
 
 export function rowsForHeight(height: number): number {
@@ -101,10 +103,16 @@ const compareByCurrentGridPosition = <T extends { x?: number; y?: number }>(
   return ac - bc || ar - br;
 };
 
+/** Reading order of the right-hand zones, which fill from the right edge. */
+const compareFromRight: typeof compareByCurrentGridPosition = (a, b) =>
+  compareByCurrentGridPosition({ x: b.x }, { x: a.x }) ||
+  compareByCurrentGridPosition({ y: a.y }, { y: b.y });
+
 export type DesktopZone = "windows" | "custom" | "folders";
 
 const WINDOWS_DESKTOP_APP_IDS = new Set([
   "explorer",
+  "recyclebin",
   "edge",
   "notepad",
   "calculator",
@@ -121,7 +129,7 @@ const WINDOWS_DESKTOP_APP_IDS = new Set([
 ]);
 
 export const desktopZoneFor = (node: DesktopLayoutNode): DesktopZone => {
-  if (node.type === "dir" || node.type === "file") return "folders";
+  if (node.type === "dir" || node.type === "file" || node.target) return "folders";
   if (
     node.type === "app" &&
     node.appId &&
@@ -198,14 +206,18 @@ export function packDesktopZones<T extends DesktopLayoutNode>(
     .sort(compareByCurrentGridPosition);
   const custom = nodes
     .filter((node) => desktopZoneFor(node) === "custom")
-    .sort(compareByCurrentGridPosition);
+    .sort(compareFromRight);
   const folders = nodes
     .filter((node) => desktopZoneFor(node) === "folders")
-    .sort(compareByCurrentGridPosition);
+    .sort(compareFromRight);
 
   const linearFallback = () => {
     const positions: Record<string, GridPoint> = {};
-    [...windows, ...folders, ...custom].forEach((node, index) => {
+    [
+      ...windows,
+      ...folders.sort(compareByCurrentGridPosition),
+      ...custom.sort(compareByCurrentGridPosition),
+    ].forEach((node, index) => {
       positions[node.name] = slotAt(index, rows);
     });
     return positions;
@@ -251,6 +263,13 @@ export function packDesktopZones<T extends DesktopLayoutNode>(
 
   return linearFallback();
 }
+
+/** First arrangement of a new desktop: the zones, each in catalogue order. */
+export const arrangeNewDesktop = (nodes: DesktopLayoutNode[], width: number, height: number) => {
+  const unplaced = nodes.map(({ name, type, appId, target }) => ({ name, type, appId, target }));
+  const positions = packDesktopZones(unplaced, width, height);
+  for (const node of nodes) Object.assign(node, positions[node.name]);
+};
 
 export function isOnDesktop(
   point: GridPoint,

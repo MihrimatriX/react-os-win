@@ -31,7 +31,6 @@
   box-shadow: var(--flyout-shadow);
   background: var(--acrylic-noise), var(--acrylic-bg);
   backdrop-filter: var(--acrylic-blur);
-  -webkit-backdrop-filter: var(--acrylic-blur);
   overflow: hidden;
 }
 

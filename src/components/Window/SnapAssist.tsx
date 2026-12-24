@@ -33,9 +33,15 @@ export const SnapAssist: React.FC = () => {
     return () => window.removeEventListener("keydown", onKey);
   }, [request]);
 
-  if (!request || request.zones.length === 0) return null;
-  const candidates = windows.filter((w) => !request.placedIds.includes(w.id));
-  if (candidates.length === 0) return null;
+  const candidates = request
+    ? windows.filter((w) => !request.placedIds.includes(w.id))
+    : [];
+  // Nothing left to place: forget the request, or the next app opened would
+  // bring the overlay up out of nowhere.
+  if (request && (request.zones.length === 0 || candidates.length === 0)) {
+    setRequest(null);
+  }
+  if (!request || request.zones.length === 0 || candidates.length === 0) return null;
 
   const zone = request.zones[0];
   const b = snapBounds(zone, getWorkArea());

@@ -31,23 +31,25 @@ export const AltTabSwitcher: React.FC = () => {
   });
 
   useEffect(() => {
+    // Windows closed while the switcher is up drop out of the order.
+    const openOrder = (current: SwitcherState) =>
+      current.order.filter((item) => windowsRef.current.some((w) => w.id === item.id));
+
     const commit = (target?: AppWindow) => {
       window.clearTimeout(timerRef.current);
       const current = stateRef.current;
-      const pick = target ?? current?.order[current.index];
+      const pick = target ?? (current ? openOrder(current)[current.index] : undefined);
       setState(null);
       if (pick) focusWindow(pick.id);
     };
 
     const move = (step: number) =>
-      setState((prev) =>
-        prev
-          ? {
-              ...prev,
-              index: (prev.index + step + prev.order.length) % prev.order.length,
-            }
-          : prev,
-      );
+      setState((prev) => {
+        const count = prev ? openOrder(prev).length : 0;
+        return prev && count > 0
+          ? { ...prev, index: (prev.index + step + count) % count }
+          : prev;
+      });
 
     const onKeyDown = (event: KeyboardEvent) => {
       const open = stateRef.current !== null;
@@ -83,8 +85,12 @@ export const AltTabSwitcher: React.FC = () => {
       } else if (event.key === "Delete") {
         event.preventDefault();
         const current = stateRef.current;
-        const target = current?.order[current.index];
-        if (target) closeWindow(target.id);
+        const target = current ? openOrder(current)[current.index] : undefined;
+        if (!target) return;
+        closeWindow(target.id);
+        setState((prev) =>
+          prev ? { ...prev, index: Math.max(0, Math.min(prev.index, openOrder(prev).length - 2)) } : prev,
+        );
       }
     };
 

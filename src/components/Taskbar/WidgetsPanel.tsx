@@ -4,13 +4,43 @@ import { useWindow } from "../../context/WindowContext";
 import {
   Search,
   Clock,
-  Sun,
-  CloudRain,
   AlertTriangle,
   TrendingUp,
   TrendingDown,
 } from "../Common/FluentIcons";
+import { notify } from "../../notifications";
+import { usePreferences } from "../../preferences";
+import { conditionAt, emojiAt, LOCAL_WEATHER, uvAt } from "../Apps/weatherData";
 import "./widgets.css";
+
+const forecastDay = (today: Date, offset: number) => {
+  if (offset === 0) return "Bugün";
+  const date = new Date(today);
+  date.setDate(date.getDate() + offset);
+  return date.toLocaleDateString("tr-TR", { weekday: "short" });
+};
+
+/** Three rising double beeps at the system volume. */
+const playAlarm = (volume: number) => {
+  if (volume === 0) return;
+  try {
+    const ctx = new AudioContext();
+    for (let i = 0; i < 6; i++) {
+      const at = ctx.currentTime + Math.floor(i / 2) * 0.7 + (i % 2) * 0.18;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.frequency.value = 880;
+      gain.gain.setValueAtTime((volume / 100) * 0.2, at);
+      gain.gain.exponentialRampToValueAtTime(0.001, at + 0.15);
+      osc.connect(gain).connect(ctx.destination);
+      osc.start(at);
+      osc.stop(at + 0.16);
+    }
+    window.setTimeout(() => void ctx.close(), 2500);
+  } catch {
+    /* audio unavailable: the banner still shows */
+  }
+};
 
 /** Clamp an alarm hour/minute field to 0..max as a two-digit string. */
 const clampTimePart = (value: string, max: number) =>
@@ -22,6 +52,8 @@ const clampTimePart = (value: string, max: number) =>
 export const WidgetsPanel: React.FC = () => {
   const { isWidgetsOpen, setWidgetsOpen } = useSystem();
   const { openApp } = useWindow();
+  const { volume, isOnline } = useSystem();
+  const { locationServices } = usePreferences();
 
   // States for clock & alarm
   const [time, setTime] = useState(new Date());
@@ -32,10 +64,10 @@ export const WidgetsPanel: React.FC = () => {
 
   // States for finance rates simulation
   const [marketRates, setMarketRates] = useState([
-    { name: "BIST 100", value: "10.234,40", change: "+1.42%", up: true },
-    { name: "USD/TRY", value: "32,45", change: "-0.12%", up: false },
-    { name: "EUR/TRY", value: "35,21", change: "+0.25%", up: true },
-    { name: "BTC/USD", value: "67.890,00", change: "+2.85%", up: true },
+    { name: "BIST 100", value: "10.234,40", change: "+%1,42", up: true },
+    { name: "USD/TRY", value: "32,45", change: "-%0,12", up: false },
+    { name: "EUR/TRY", value: "35,21", change: "+%0,25", up: true },
+    { name: "BTC/USD", value: "67.890,00", change: "+%2,85", up: true },
   ]);
 
   // Click outside detection reference
@@ -56,6 +88,12 @@ export const WidgetsPanel: React.FC = () => {
           currentMinute === alarmTime.minute
         ) {
           setAlarmTriggered(true);
+          playAlarm(volume);
+          notify({
+            appName: "Alarm ve saat",
+            title: "Alarm",
+            body: `Saat ${alarmTime.hour}:${alarmTime.minute}`,
+          });
           // The banner lives inside the panel; open it so the alarm is seen.
           setWidgetsOpen(true);
         }
@@ -74,10 +112,11 @@ export const WidgetsPanel: React.FC = () => {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, [alarmActive, alarmTime, alarmTriggered, setWidgetsOpen]);
+  }, [alarmActive, alarmTime, alarmTriggered, setWidgetsOpen, volume]);
 
   // Simulate market fluctuation periodically
   useEffect(() => {
+    if (!isOnline) return;
     const marketTimer = setInterval(() => {
       setMarketRates((prev) =>
         prev.map((rate) => {
@@ -96,7 +135,7 @@ export const WidgetsPanel: React.FC = () => {
                 minimumFractionDigits: 2,
                 maximumFractionDigits: 2,
               }),
-              change: `${isUp ? "+" : "-"}${changePercent}%`,
+              change: `${isUp ? "+" : "-"}%${changePercent.replace(".", ",")}`,
               up: isUp,
             };
           }
@@ -106,7 +145,7 @@ export const WidgetsPanel: React.FC = () => {
     }, 5000);
 
     return () => clearInterval(marketTimer);
-  }, []);
+  }, [isOnline]);
 
   // Handle click outside to close
   useEffect(() => {
@@ -140,7 +179,7 @@ export const WidgetsPanel: React.FC = () => {
     >
       {/* Header */}
       <div className="widgets-header">
-        <span className="widgets-title">Günün Özeti</span>
+        <span className="widgets-title">Günün özeti</span>
         <span className="widgets-date">
           {time.toLocaleDateString("tr-TR", {
             weekday: "long",
@@ -181,7 +220,7 @@ export const WidgetsPanel: React.FC = () => {
           <div className="alarm-triggered-banner" role="alert">
             <AlertTriangle size={18} className="alarm-alert-icon" />
             <div className="alarm-banner-text">
-              <strong>Alarm Çalıyor!</strong>
+              <strong>Alarm çalıyor</strong>
               <span>
                 Saat: {alarmTime.hour}:{alarmTime.minute}
               </span>
@@ -199,54 +238,71 @@ export const WidgetsPanel: React.FC = () => {
         )}
 
         {/* Weather Forecast Widget */}
+        {!locationServices ? (
+          <div className="widget-card weather-widget glass">
+            <div className="weather-main-info">
+              <span className="weather-city">Hava Durumu</span>
+              <span className="weather-status">
+                Konum kapalı olduğu için bulunduğunuz şehir bilinmiyor.
+              </span>
+            </div>
+            <button
+              type="button"
+              className="weather-location-btn"
+              onClick={() => {
+                openApp("settings", { tab: "privacy" });
+                setWidgetsOpen(false);
+              }}
+            >
+              Konum ayarlarını aç
+            </button>
+          </div>
+        ) : (
         <div className="widget-card weather-widget glass">
           <div className="weather-widget-header">
             <div className="weather-main-info">
-              <span className="weather-city">İstanbul</span>
-              <span className="weather-status">Parçalı Bulutlu</span>
+              <span className="weather-city">{LOCAL_WEATHER.city}</span>
+              <span className="weather-status">
+                {conditionAt(LOCAL_WEATHER.condition, time.getHours())}
+              </span>
             </div>
-            <span className="weather-temp">24°</span>
+            <span className="weather-temp">{LOCAL_WEATHER.temp}°</span>
           </div>
 
           <div className="weather-widget-details">
             <div className="weather-detail-item">
               <span className="detail-label">Nem</span>
-              <span className="detail-val">%58</span>
+              <span className="detail-val">%{LOCAL_WEATHER.humidity}</span>
             </div>
             <div className="weather-detail-item">
               <span className="detail-label">Rüzgar</span>
-              <span className="detail-val">14 km/s</span>
+              <span className="detail-val">{LOCAL_WEATHER.wind} km/sa</span>
             </div>
             <div className="weather-detail-item">
               <span className="detail-label">UV İndeksi</span>
-              <span className="detail-val">Orta</span>
+              <span className="detail-val">{uvAt(LOCAL_WEATHER.uv, time.getHours())}</span>
             </div>
           </div>
 
           <div className="weather-forecast-list">
-            <div className="forecast-day">
-              <span>Pzt</span>
-              <Sun size={16} color="#ffd54f" />
-              <span>25°</span>
-            </div>
-            <div className="forecast-day">
-              <span>Sal</span>
-              <CloudRain size={16} color="#81d4fa" />
-              <span>21°</span>
-            </div>
-            <div className="forecast-day">
-              <span>Çar</span>
-              <Sun size={16} color="#ffd54f" />
-              <span>26°</span>
-            </div>
+            {LOCAL_WEATHER.daily.slice(0, 3).map((day, index) => (
+              <div className="forecast-day" key={index}>
+                <span>{forecastDay(time, index)}</span>
+                <span className="forecast-emoji" aria-hidden="true">
+                  {emojiAt(day.emoji, 12)}
+                </span>
+                <span>{day.high}°</span>
+              </div>
+            ))}
           </div>
         </div>
+        )}
 
         {/* Alarm and Clock Widget */}
         <div className="widget-card alarm-widget glass">
           <div className="alarm-widget-header">
             <Clock size={18} className="alarm-clock-icon" />
-            <span className="alarm-widget-title">Alarm & Saat</span>
+            <span className="alarm-widget-title">Alarm ve saat</span>
           </div>
 
           <div className="alarm-current-time">
@@ -336,7 +392,7 @@ export const WidgetsPanel: React.FC = () => {
         {/* News Feed Widget */}
         <div className="widget-card news-widget glass">
           <div className="news-widget-header">
-            <span className="news-title">Günün Teknoloji Gündemi</span>
+            <span className="news-title">Günün teknoloji gündemi</span>
           </div>
           <div className="news-articles-list">
             <div className="news-item">
@@ -348,8 +404,8 @@ export const WidgetsPanel: React.FC = () => {
             <div className="news-item">
               <span className="news-source">Windows 11</span>
               <span className="news-headline">
-                Widgets paneli ve gelişmiş masaüstü özellikleri kullanıcılardan
-                tam not aldı.
+                Geri Dönüşüm Kutusu artık silinen dosyaları saklıyor ve geri
+                yüklüyor.
               </span>
             </div>
           </div>

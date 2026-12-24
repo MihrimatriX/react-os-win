@@ -1,4 +1,6 @@
 .taskmgr-container {
+  /* The window, not the screen, decides the layout. */
+  container-type: inline-size;
   display: flex;
   width: 100%;
   height: 100%;
@@ -62,6 +64,15 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.taskmgr-sidebar-item svg {
+  flex-shrink: 0;
+}
+
+/* Applies to every page, so it sits apart from them. */
+.taskmgr-pause {
+  margin-top: auto;
 }
 
 .taskmgr-sidebar-item:hover {
@@ -154,7 +165,11 @@
 [data-theme="light"] .taskmgr-search {
   background: #fff;
   border-color: rgba(0, 0, 0, 0.12);
-  color: rgba(0, 0, 0, 0.55);
+  color: rgba(0, 0, 0, 0.7);
+}
+
+.taskmgr-search input::placeholder {
+  color: inherit;
 }
 
 .taskmgr-search input {
@@ -164,22 +179,6 @@
   color: inherit;
   font-size: 12px;
   width: 140px;
-}
-
-.taskmgr-tool-btn {
-  width: 30px;
-  height: 28px;
-  border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  background: rgba(255, 255, 255, 0.04);
-  color: inherit;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-}
-
-.taskmgr-tool-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
 }
 
 .taskmgr-end-btn {
@@ -197,6 +196,7 @@
 .taskmgr-end-btn:hover:not(:disabled) {
   background: #c42b1c;
   border-color: #c42b1c;
+  color: #fff;
 }
 
 .taskmgr-end-btn:disabled {
@@ -216,14 +216,14 @@
 }
 
 .taskmgr-header h2 {
-  font-size: 16px;
+  font-size: 18px;
   font-weight: 600;
   margin: 0 0 4px 0;
 }
 
 .taskmgr-desc {
   font-size: 11.5px;
-  opacity: 0.6;
+  color: var(--text-muted);
 }
 
 /* Table */
@@ -265,11 +265,16 @@
 
 .processes-table td {
   padding: 7px 12px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
   vertical-align: middle;
+  /* Narrow windows scroll sideways; wrapped rows would lose their alignment. */
+  white-space: nowrap;
 }
 
-[data-theme="light"] .processes-table td {
+.processes-table tbody tr {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+[data-theme="light"] .processes-table tbody tr {
   border-bottom-color: rgba(0, 0, 0, 0.06);
 }
 
@@ -293,19 +298,19 @@
   background: rgba(0, 120, 212, 0.12);
 }
 
-.system-row {
-  background: rgba(96, 205, 255, 0.04);
+.processes-empty {
+  text-align: center;
+  color: var(--text-muted);
 }
 
 .col-name {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   min-width: 180px;
 }
 
 td.col-name {
   display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .proc-icon-wrap {
@@ -323,18 +328,17 @@ td.col-name {
   min-width: 72px;
 }
 
-.col-metric.cpu {
+td.col-metric.cpu {
   color: #60cdff;
   font-weight: 600;
 }
 
-.col-status {
-  min-width: 90px;
+[data-theme="light"] td.col-metric.cpu {
+  color: #005a9e;
 }
 
-.proc-icon {
-  margin-right: 8px;
-  display: inline-block;
+.col-status {
+  min-width: 90px;
 }
 
 .status-badge {
@@ -346,34 +350,64 @@ td.col-name {
 
 .status-badge.running {
   background: rgba(76, 217, 100, 0.15);
-  color: #4cd964;
+  color: #6ccb5f;
+}
+
+[data-theme="light"] .status-badge.running {
+  background: rgba(16, 124, 16, 0.12);
+  color: #0b5a0b;
 }
 
 .status-badge.stopped {
   background: rgba(255, 255, 255, 0.08);
-  color: rgba(255, 255, 255, 0.55);
+  color: rgba(255, 255, 255, 0.75);
 }
 
-.btn-endtask {
-  padding: 4px 10px;
-  border-radius: 4px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
-  font-size: 11px;
-  cursor: pointer;
-  transition: all 0.15s ease;
+[data-theme="light"] .status-badge.stopped {
+  background: rgba(0, 0, 0, 0.07);
+  color: rgba(0, 0, 0, 0.72);
 }
 
-.btn-endtask.active:hover {
-  background: #c42b1c;
-  color: #ffffff;
-  border-color: #c42b1c;
+/* Graph colour of each resource */
+.perf-cpu {
+  --perf-color: #60cdff;
+}
+.perf-memory {
+  --perf-color: #e06bfb;
+}
+.perf-disk {
+  --perf-color: #6ccb5f;
+}
+.perf-network {
+  --perf-color: #ff9d3b;
+}
+.perf-gpu {
+  --perf-color: #00d8f0;
+}
+[data-theme="light"] .perf-cpu {
+  --perf-color: #0067c0;
+}
+[data-theme="light"] .perf-memory {
+  --perf-color: #8b2fc9;
+}
+[data-theme="light"] .perf-disk {
+  --perf-color: #107c10;
+}
+[data-theme="light"] .perf-network {
+  --perf-color: #b35900;
+}
+[data-theme="light"] .perf-gpu {
+  --perf-color: #00768a;
 }
 
-.btn-endtask.disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
+.perf-area {
+  fill: color-mix(in srgb, var(--perf-color) 12%, transparent);
+}
+
+.perf-line {
+  fill: none;
+  stroke: var(--perf-color);
+  stroke-width: 1.5;
 }
 
 /* Performance Tab Split Layout */
@@ -418,6 +452,10 @@ td.col-name {
   position: relative;
   transition: all 0.15s ease;
   overflow: hidden;
+  flex-shrink: 0;
+  color: inherit;
+  font: inherit;
+  text-align: left;
 }
 
 [data-theme="dark"] .perf-sidebar-item {
@@ -465,8 +503,8 @@ td.col-name {
 }
 
 .perf-sidebar-item-desc {
-  font-size: 10px;
-  opacity: 0.6;
+  font-size: 10.5px;
+  color: var(--text-muted);
   margin-bottom: 6px;
 }
 
@@ -503,6 +541,11 @@ td.col-name {
 }
 
 .perf-resource-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   margin-bottom: 12px;
 }
 
@@ -513,7 +556,7 @@ td.col-name {
 
 .perf-resource-model {
   font-size: 11.5px;
-  opacity: 0.6;
+  color: var(--text-muted);
   margin-top: 2px;
 }
 
@@ -541,6 +584,7 @@ td.col-name {
 .perf-large-svg .grid-line {
   stroke: rgba(0, 0, 0, 0.06);
   stroke-width: 1;
+  stroke-dasharray: 2 2;
 }
 
 [data-theme="dark"] .perf-large-svg .grid-line {
@@ -549,10 +593,17 @@ td.col-name {
 
 .perf-graph-label {
   position: absolute;
-  bottom: 6px;
+  top: 8px;
   right: 8px;
-  font-size: 9px;
-  opacity: 0.4;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.8);
+  color: var(--text-muted);
+}
+
+[data-theme="dark"] .perf-graph-label {
+  background: rgba(20, 20, 20, 0.8);
 }
 
 .perf-graph-overlay-percent {
@@ -589,6 +640,7 @@ td.col-name {
 .perf-spec-row {
   display: flex;
   justify-content: space-between;
+  gap: 12px;
   font-size: 11.5px;
   border-bottom: 1px solid rgba(0, 0, 0, 0.03);
   padding-bottom: 4px;
@@ -599,11 +651,12 @@ td.col-name {
 }
 
 .perf-spec-row .spec-label {
-  opacity: 0.6;
+  color: var(--text-muted);
 }
 
 .perf-spec-row .spec-value {
   font-weight: 600;
+  text-align: right;
 }
 
 /* Animations — own name so we don't override global @keyframes fadeIn */
@@ -647,7 +700,7 @@ td.col-name {
   gap: 1px;
   width: 100%;
   height: 100%;
-  background: rgba(0, 0, 0, 0.15);
+  background: rgba(0, 0, 0, 0.05);
   padding: 4px;
   box-sizing: border-box;
 }
@@ -657,21 +710,20 @@ td.col-name {
 }
 
 .core-cell {
-  background: rgba(255, 255, 255, 0.02);
+  background: color-mix(in srgb, var(--perf-color) var(--load), transparent);
   border: 1px solid rgba(255, 255, 255, 0.04);
   border-radius: 1px;
   transition: background-color 0.2s ease;
 }
 
 [data-theme="dark"] .core-cell {
-  background: rgba(0, 0, 0, 0.2);
   border-color: rgba(255, 255, 255, 0.02);
 }
 
 /* Header Toggle Button */
 .perf-graph-toggle-btn {
-  background: rgba(0, 120, 212, 0.1);
-  color: #0078d4;
+  background: rgba(0, 120, 212, 0.08);
+  color: #005a9e;
   border: 1px solid rgba(0, 120, 212, 0.2);
   border-radius: 4px;
   padding: 4px 10px;
@@ -724,22 +776,15 @@ td.col-name {
   display: flex;
 }
 
-.stat-box-large {
-  display: flex;
-  flex-direction: column;
-  min-width: 80px;
-}
-
-.stat-box-medium {
+.stat-box {
   display: flex;
   flex-direction: column;
   min-width: 60px;
 }
 
 .stat-box-label {
-  font-size: 10px;
-  opacity: 0.6;
-  text-transform: capitalize;
+  font-size: 11px;
+  color: var(--text-muted);
   margin-bottom: 2px;
 }
 
@@ -758,4 +803,49 @@ td.col-name {
 .stats-row-bottom .stat-box-value {
   font-size: 14px;
   font-weight: 400;
+}
+
+/* Narrow windows: icon rail, resources in a row above the details */
+@container (max-width: 680px) {
+  .taskmgr-sidebar {
+    width: 48px;
+    padding: 10px 6px;
+  }
+
+  .taskmgr-sidebar-item {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .taskmgr-sidebar-item span {
+    display: none;
+  }
+
+  .taskmgr-toolbar,
+  .taskmgr-toolbar-left {
+    flex-wrap: wrap;
+  }
+
+  .perf-split-layout {
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .perf-sidebar {
+    flex-direction: row;
+    width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding: 0 0 4px;
+  }
+
+  .perf-sidebar-item {
+    width: 128px;
+  }
+}
+
+@container (max-width: 520px) {
+  .perf-specs-grid {
+    grid-template-columns: 1fr;
+  }
 }

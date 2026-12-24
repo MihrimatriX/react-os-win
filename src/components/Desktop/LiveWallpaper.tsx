@@ -38,19 +38,19 @@ type Palette = {
   nebulaAlpha: number;
   particleSat: number;
   particleLight: number;
-  /** Canvas 2D composite — light needs non-additive so pastels read on white. */
+  /** Canvas 2D composite — additive light would vanish on the pale base. */
   composite: GlobalCompositeOperation;
 };
 
 const PALETTES: Record<Theme, Palette> = {
   light: {
-    // Pastel but mid-tone / high-sat so multiply blend stays visible on white
+    // Pastel clouds with white glints; coloured dots read as stains here
     hues: [210, 330, 160],
     particleHue: [195, 85],
     nebulaAlpha: 0.34,
-    particleSat: 82,
-    particleLight: 48,
-    composite: "multiply",
+    particleSat: 90,
+    particleLight: 91,
+    composite: "source-over",
   },
   dark: {
     // Neon cyan / magenta / violet — Wallpaper Engine feel
@@ -78,7 +78,7 @@ function seedParticles(
   const out: Particle[] = [];
   const speed = soft ? 0.4 : 1.15;
   const [baseHue, hueSpan] = PALETTES[theme].particleHue;
-  // Light: bump alpha so drift + dots stay obvious on pale base
+  // Light: bump alpha so the glints stay visible on the pale base
   const alphaFloor = theme === "light" ? 0.48 : 0.3;
   const alphaSpan = theme === "light" ? 0.5 : 0.52;
   for (let i = 0; i < count; i++) {
@@ -279,7 +279,8 @@ export const LiveWallpaper: React.FC<LiveWallpaperProps> = ({
             0,
             `hsla(${hues[i]}, 85%, ${nebulaLight}%, ${nebulaAlpha})`,
           );
-          g.addColorStop(1, "transparent");
+          // Not "transparent": that is black at zero alpha and greys the edge.
+          g.addColorStop(1, `hsla(${hues[i]}, 85%, ${nebulaLight}%, 0)`);
           ctx.fillStyle = g;
           ctx.beginPath();
           ctx.arc(px, py, rad, 0, Math.PI * 2);
@@ -311,7 +312,7 @@ export const LiveWallpaper: React.FC<LiveWallpaperProps> = ({
           0.45,
           `hsla(${p.hue}, ${sat - 8}%, ${light - 8}%, ${p.a * 0.35})`,
         );
-        g.addColorStop(1, "transparent");
+        g.addColorStop(1, `hsla(${p.hue}, ${sat - 8}%, ${light - 8}%, 0)`);
         ctx.fillStyle = g;
         ctx.beginPath();
         ctx.arc(x, y, r * 3.2, 0, Math.PI * 2);

@@ -1,5 +1,7 @@
 /* Windows 11 Settings app */
 .settings-app-container {
+  /* The window, not the screen, decides the layout. */
+  container-type: inline-size;
   display: flex;
   width: 100%;
   height: 100%;
@@ -15,7 +17,6 @@
   max-width: 300px;
   background: var(--mica-bg);
   backdrop-filter: var(--mica-blur);
-  -webkit-backdrop-filter: var(--mica-blur);
   border-right: 1px solid var(--border-color);
   padding: 16px 10px 16px 12px;
   display: flex;
@@ -171,7 +172,9 @@
 
 /* Main content pad 24–32 */
 .settings-main-content {
+  position: relative;
   flex: 1;
+  min-width: 0;
   padding: 28px 32px 40px;
   overflow-y: auto;
   background: transparent;
@@ -258,6 +261,10 @@
   border-radius: 4px;
   cursor: pointer;
   transition: filter 0.12s ease;
+}
+
+.settings-hero-sub + .settings-hero-cta {
+  margin-top: 14px;
 }
 
 .settings-hero-cta:hover:not(:disabled) {
@@ -407,7 +414,6 @@
   background: transparent;
   color: inherit;
   text-align: left;
-  cursor: pointer;
   transition: background-color 0.12s ease;
 }
 
@@ -419,7 +425,7 @@
   cursor: pointer;
 }
 
-.settings-list-row:hover {
+.settings-list-row.clickable:hover {
   background: var(--subtle-fill-hover);
 }
 
@@ -454,6 +460,47 @@
 .settings-row-chevron {
   flex-shrink: 0;
   opacity: 0.55;
+  color: var(--text-muted);
+}
+
+.settings-volume {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-button {
+  min-width: 88px;
+  min-height: 32px;
+  padding: 4px 12px;
+  border-radius: var(--control-corner-radius);
+  border: 1px solid rgba(128, 128, 128, 0.35);
+  background: var(--bg-active);
+  color: var(--text-color);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.settings-button:hover {
+  background: var(--subtle-fill-hover);
+}
+
+.settings-network-status {
+  font-weight: 600;
+}
+
+.settings-network-status.online {
+  color: #0f6f0f;
+}
+
+[data-theme="dark"] .settings-network-status.online {
+  color: #6ccb5f;
+}
+
+.sidebar-no-results {
+  padding: 8px 14px;
+  font-size: 13px;
   color: var(--text-muted);
 }
 
@@ -692,7 +739,7 @@
   }
 }
 
-@media (max-width: 900px) {
+@container (max-width: 900px) {
   .settings-shortcut-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -707,7 +754,7 @@
   }
 }
 
-@media (max-width: 720px) {
+@container (max-width: 720px) {
   .settings-sidebar {
     width: 220px;
     min-width: 200px;
@@ -975,4 +1022,78 @@
 .accent-swatch.active {
   border-color: var(--bg-color-solid);
   outline: 2px solid var(--text-color);
+}
+
+/* Very narrow windows: categories collapse to an icon rail */
+@container (max-width: 560px) {
+  .settings-sidebar {
+    width: 56px;
+    min-width: 56px;
+    padding: 16px 8px;
+  }
+
+  .settings-back {
+    margin-left: 0;
+  }
+
+  .sidebar-user-card {
+    padding: 0 0 12px;
+    justify-content: center;
+  }
+
+  .sidebar-avatar {
+    width: 32px;
+    height: 32px;
+  }
+
+  .sidebar-user-info,
+  .sidebar-search-box,
+  .sidebar-nav-label {
+    display: none;
+  }
+
+  .sidebar-nav-item {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .settings-main-content {
+    padding: 16px 12px 24px;
+  }
+
+  .settings-hero-device {
+    display: none;
+  }
+
+  .settings-hero-card {
+    padding: 16px;
+  }
+
+  /* The slider goes under its label. */
+  .settings-list-row:has(.settings-volume) {
+    flex-wrap: wrap;
+  }
+
+  .settings-volume {
+    flex: 1 1 100%;
+    padding-left: 34px;
+  }
+
+  .settings-volume .settings-inline-slider {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .settings-kv {
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .personalize-preview {
+    width: 100%;
+  }
+
+  .settings-row-extra {
+    padding-left: 16px;
+  }
 }

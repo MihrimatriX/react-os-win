@@ -9,13 +9,17 @@
   color: var(--text-color);
   background: rgba(32, 32, 32, 0.35);
   backdrop-filter: blur(40px) saturate(125%);
-  -webkit-backdrop-filter: blur(40px) saturate(125%);
   outline: none;
   animation: taskViewFade var(--duration-normal) var(--ease-decelerate);
 }
 
 [data-theme="light"] .task-view {
   background: rgba(243, 243, 243, 0.45);
+}
+
+/* The windows are up here as thumbnails; only the wallpaper stays behind */
+body:has(.task-view) .window-container[data-window-id] {
+  visibility: hidden;
 }
 
 @keyframes taskViewFade {
@@ -156,6 +160,14 @@
   background-position: center;
   color: var(--text-color);
   cursor: default;
+}
+
+[data-theme="light"] .task-view-desk-thumb {
+  background-color: #d6e8ff;
+  background-image:
+    radial-gradient(120% 80% at 12% 18%, #6eb0ff 0%, transparent 55%),
+    radial-gradient(90% 70% at 88% 12%, #ff8ec8 0%, transparent 52%),
+    radial-gradient(100% 90% at 70% 88%, #5fe0c0 0%, transparent 55%);
 }
 
 .task-view-desk-thumb:hover {

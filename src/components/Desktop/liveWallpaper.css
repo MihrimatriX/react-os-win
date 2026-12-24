@@ -259,9 +259,8 @@
   opacity: 0.82;
 }
 
-/* multiply (not soft-light): particles/nebula stay readable on pale base */
 .live-wallpaper--light .live-wallpaper-canvas {
-  mix-blend-mode: multiply;
+  mix-blend-mode: normal;
   opacity: 1;
 }
 

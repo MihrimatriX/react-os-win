@@ -12,6 +12,53 @@
   animation: contextMenuReveal var(--duration-normal) var(--ease-decelerate);
 }
 
+/* Portalled to <body>: over windows, flyouts and the taskbar */
+.context-menu.popup-menu {
+  position: fixed;
+  z-index: 1000010;
+  outline: none;
+}
+
+.context-menu.popup-menu,
+.popup-menu .context-submenu {
+  width: max-content;
+  min-width: 248px;
+  max-width: calc(100vw - 16px);
+}
+
+.popup-menu .context-menu-item {
+  white-space: nowrap;
+}
+
+.context-menu-row {
+  position: relative;
+}
+
+button.context-menu-item {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+}
+
+button.context-menu-item:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: -2px;
+}
+
+.context-menu-item:disabled,
+.context-menu-strip-btn:disabled {
+  opacity: 0.4;
+  background: transparent;
+}
+
+.context-menu-icon-slot {
+  flex: 0 0 16px !important;
+  display: grid;
+  place-items: center;
+  height: 16px;
+}
+
 @keyframes contextMenuReveal {
   from {
     opacity: 0;

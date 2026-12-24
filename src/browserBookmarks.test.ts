@@ -32,7 +32,7 @@ describe("mergeDefaultBookmarks", () => {
   it("does not duplicate Murat when already present (www vs bare)", () => {
     const saved = [
       { name: "Custom Murat", url: "https://www.muratyelol.com/" },
-      { name: "TKM", url: "https://tkm.ahmetfuzunkaya.com/" },
+      { name: "TKM", url: "https://github.com/MihrimatriX/online-tas-kagit-makas" },
     ];
     const merged = mergeDefaultBookmarks(saved);
     const murats = merged.filter((b) =>
@@ -90,7 +90,7 @@ describe("mergeDefaultBookmarks", () => {
     }
     const merged = mergeDefaultBookmarks(stale);
     expect(merged.find((b) => b.name === "Element API")?.url).toBe(
-      "https://element-api.ahmetfuzunkaya.com/",
+      "https://mihrimatrix.github.io/element-api/",
     );
     expect(merged.find((b) => b.name === "Spider Solitaire")?.url).toBe(
       "https://mihrimatrix.github.io/react-spider-solitaire/",
@@ -119,7 +119,7 @@ describe("mergeDefaultBookmarks", () => {
   });
 
   it("keeps a removed default removed once it was seen, but still adds unseen defaults", () => {
-    const tkm = "https://tkm.ahmetfuzunkaya.com/";
+    const tkm = "https://github.com/MihrimatriX/online-tas-kagit-makas";
     const photon = "https://github.com/MihrimatriX/photon-engine";
     const saved = DEFAULT_BROWSER_BOOKMARKS.filter(
       (b) => b.url !== tkm && b.url !== photon,
@@ -132,7 +132,7 @@ describe("mergeDefaultBookmarks", () => {
 });
 
 describe("migrateLegacyUrl", () => {
-  it("moves old subdomains to GitHub Pages and leaves others alone", () => {
+  it("moves old subdomains to their new home and leaves others alone", () => {
     expect(migrateLegacyUrl("https://react-shop.ahmetfuzunkaya.com/")).toBe(
       "https://mihrimatrix.github.io/react-shop/",
     );
@@ -140,7 +140,7 @@ describe("migrateLegacyUrl", () => {
       "https://mihrimatrix.github.io/react-rick-and-morty/",
     );
     expect(migrateLegacyUrl("https://tkm.ahmetfuzunkaya.com/")).toBe(
-      "https://tkm.ahmetfuzunkaya.com/",
+      "https://github.com/MihrimatriX/online-tas-kagit-makas",
     );
     expect(migrateLegacyUrl("https://example.com/blog/")).toBe(
       "https://example.com/blog/",

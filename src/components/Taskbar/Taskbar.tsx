@@ -1,9 +1,15 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSystem } from "../../context/SystemContext";
 import { WIFI_SSID } from "../../networkState";
+import { usePreferences } from "../../preferences";
+import { conditionAt, isNight, LOCAL_WEATHER } from "../Apps/weatherData";
 import { useWindow } from "../../context/WindowContext";
 import {
   Wifi,
+  WifiOff,
+  Plane,
+  Add,
+  Monitor,
   Bluetooth,
   Volume2,
   VolumeX,
@@ -19,7 +25,6 @@ import {
   LayoutDashboard,
   Calendar,
   Settings,
-  EyeOff,
   Activity,
 } from "../Common/FluentIcons";
 import {
@@ -96,6 +101,8 @@ export const Taskbar: React.FC = () => {
     toggleShowDesktop,
     isShowingDesktop,
   } = useWindow();
+  const { locationServices } = usePreferences();
+  const [hour, setHour] = useState(() => new Date().getHours());
   const [timeStr, setTimeStr] = useState("");
   const [dateStr, setDateStr] = useState("");
   const [isHiddenIconsOpen, setIsHiddenIconsOpen] = useState(false);
@@ -202,15 +209,30 @@ export const Taskbar: React.FC = () => {
     );
   };
 
+  // Capture phase: the taskbar and flyouts stop their own clicks, and a right
+  // click elsewhere must dismiss these too.
   useEffect(() => {
-    const handleOutsideClick = () => {
+    const dismiss = () => {
       setIsHiddenIconsOpen(false);
       setMenu(null);
       setPreview(null);
       clearPreviewTimers();
     };
-    document.addEventListener("click", handleOutsideClick);
-    return () => document.removeEventListener("click", handleOutsideClick);
+    const handlePointerDown = (event: PointerEvent) => {
+      const target = event.target as HTMLElement;
+      if (!target.closest(".taskbar-context-menu, .hidden-icons-popover, .hidden-icons-btn, .tb-preview-flyout")) {
+        dismiss();
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") dismiss();
+    };
+    document.addEventListener("pointerdown", handlePointerDown, true);
+    document.addEventListener("keydown", handleKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown, true);
+      document.removeEventListener("keydown", handleKeyDown, true);
+    };
   }, []);
 
   useEffect(() => {
@@ -230,6 +252,7 @@ export const Taskbar: React.FC = () => {
   useEffect(() => {
     const updateTime = () => {
       const now = new Date();
+      setHour(now.getHours());
       setTimeStr(
         now.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }),
       );
@@ -342,16 +365,18 @@ export const Taskbar: React.FC = () => {
             <span>{isOpen ? "Öne getir" : `${menu.name} aç`}</span>
           </div>
 
-          <div
-            className="context-menu-item"
-            onClick={() => {
-              openApp(menu.appId);
-              setMenu(null);
-            }}
-          >
-            <Play size={14} className="context-menu-icon" />
-            <span>Yeni pencere</span>
-          </div>
+          {isOpen && !getAppDefinition(menu.appId).singleInstance && (
+            <div
+              className="context-menu-item"
+              onClick={() => {
+                openApp(menu.appId);
+                setMenu(null);
+              }}
+            >
+              <Add size={14} className="context-menu-icon" />
+              <span>Yeni pencere</span>
+            </div>
+          )}
 
           {isOpen && (
             <div
@@ -631,8 +656,8 @@ export const Taskbar: React.FC = () => {
                 setMenu(null);
               }}
             >
-              <span className="context-menu-icon" style={{ fontSize: 14 }}>
-                🌦️
+              <span className="context-menu-icon">
+                <AppWindowIcon appId="weather" size={16} />
               </span>
               <span>Hava Durumu</span>
             </div>
@@ -662,7 +687,7 @@ export const Taskbar: React.FC = () => {
             setMenu(null);
           }}
         >
-          <EyeOff size={14} className="context-menu-icon" />
+          <Monitor size={14} className="context-menu-icon" />
           <span>Masaüstünü göster</span>
         </div>
         <div className="context-menu-separator" />
@@ -728,15 +753,19 @@ export const Taskbar: React.FC = () => {
       >
         <img
           className="widget-icon"
-          src={`${import.meta.env.BASE_URL}icons/weather.png`}
+          src={`${import.meta.env.BASE_URL}icons/${isNight(hour) ? "weather-night.svg" : "weather.png"}`}
           alt=""
           width={24}
           height={24}
           draggable={false}
         />
         <span className="widget-text">
-          <span className="widget-temp">24°C</span>
-          <span className="widget-condition">Parçalı bulutlu</span>
+          <span className="widget-temp">
+            {locationServices ? `${LOCAL_WEATHER.temp}°C` : "Hava durumu"}
+          </span>
+          <span className="widget-condition">
+            {locationServices ? conditionAt(LOCAL_WEATHER.condition, hour) : "Konum kapalı"}
+          </span>
         </span>
       </button>
 
@@ -825,6 +854,7 @@ export const Taskbar: React.FC = () => {
                   className="taskbar-btn app-icon-btn"
                   onClick={() => {
                     setMenu(null);
+                    closePanels();
                     openApp(entry.appId);
                   }}
                   onContextMenu={(e) => {
@@ -866,6 +896,7 @@ export const Taskbar: React.FC = () => {
               setMenu(null);
               setPreview(null);
               clearPreviewTimers();
+              closePanels();
               if (windowIds.length === 0) {
                 openApp(entry.appId);
                 return;
@@ -947,6 +978,7 @@ export const Taskbar: React.FC = () => {
             onClick={(e) => {
               e.stopPropagation();
               setMenu(null);
+              closeSystemPanels();
               setIsHiddenIconsOpen(!isHiddenIconsOpen);
             }}
             onContextMenu={(e) => {
@@ -1047,28 +1079,24 @@ export const Taskbar: React.FC = () => {
             e.stopPropagation();
             openMenu({ kind: "tray", zone: "quick", x: e.clientX });
           }}
-          title={
-            wifi && !airplaneMode
-              ? `Hızlı ayarlar — ${WIFI_SSID}, Bluetooth ${bluetooth && !airplaneMode ? "açık" : "kapalı"}, ses, pil`
-              : "Hızlı ayarlar — Wi-Fi, ses, pil"
-          }
+          title={[
+            airplaneMode ? "Uçak modu" : wifi ? `${WIFI_SSID}: İnternet erişimi` : "Bağlı değil",
+            volume === 0 ? "Ses kapalı" : `Ses: %${volume}`,
+            "Pil: %100, prize takılı",
+          ].join("\n")}
           aria-label="Hızlı ayarlar"
           aria-pressed={isQuickSettingsOpen}
         >
-          {wifi && !airplaneMode ? (
+          {airplaneMode ? (
+            <Plane size={16} aria-hidden />
+          ) : wifi ? (
             <Wifi size={16} aria-hidden />
           ) : (
-            <Wifi size={16} style={{ opacity: 0.4 }} aria-hidden />
+            <WifiOff size={16} aria-hidden />
           )}
-          <Bluetooth
-            size={16}
-            style={{
-              opacity: bluetooth && !airplaneMode ? 1 : 0.35,
-            }}
-            aria-hidden
-          />
+          {bluetooth && !airplaneMode && <Bluetooth size={16} aria-hidden />}
           {volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
-          <Battery size={16} style={{ color: "#4cd964" }} />
+          <Battery size={16} aria-hidden />
         </button>
 
         <button
@@ -1107,6 +1135,7 @@ export const Taskbar: React.FC = () => {
           windows={windows}
           activeWindowId={activeWindowId}
           onFocus={(id) => {
+            closePanels();
             focusWindow(id);
             setPreview(null);
             clearPreviewTimers();
@@ -1123,7 +1152,10 @@ export const Taskbar: React.FC = () => {
           className="context-menu glass taskbar-context-menu"
           style={{ left: `${menuLeft}px` }}
           onClick={(e) => e.stopPropagation()}
-          onContextMenu={(e) => e.preventDefault()}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+          }}
           onKeyDown={(event) => {
             const items = Array.from(
               menuRef.current?.querySelectorAll<HTMLElement>(

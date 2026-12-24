@@ -12,13 +12,13 @@ const PAGES = "https://mihrimatrix.github.io";
 export const DEFAULT_BROWSER_BOOKMARKS: BrowserBookmark[] = [
   { name: "React Shop", url: `${PAGES}/react-shop/` },
   { name: "AW Component", url: `${PAGES}/awesome-web-components/` },
-  { name: "TKM", url: "https://tkm.ahmetfuzunkaya.com/" },
+  { name: "TKM", url: "https://github.com/MihrimatriX/online-tas-kagit-makas" },
   { name: "Easy Pomodoro", url: `${PAGES}/easy-pomodoro/` },
-  { name: "Vid Report", url: "https://vid-report.ahmetfuzunkaya.com/" },
+  { name: "Vid Report", url: `${PAGES}/video-compression-analyzer/` },
   { name: "Murat Yelol", url: "https://www.muratyelol.com/" },
   { name: "Ecrin Su Arıtma", url: "https://www.ecrinsuaritma.com/" },
-  { name: "Windows 11 OS", url: "https://win11-react.ahmetfuzunkaya.com/" },
-  { name: "Element API", url: "https://element-api.ahmetfuzunkaya.com/" },
+  { name: "Windows 11 OS", url: `${PAGES}/react-os-win/` },
+  { name: "Element API", url: `${PAGES}/element-api/` },
   { name: "Spider Solitaire", url: `${PAGES}/react-spider-solitaire/` },
   { name: "Rick and Morty", url: `${PAGES}/react-rick-and-morty/` },
   { name: "Film Review", url: `${PAGES}/film-review-movie/` },
@@ -48,7 +48,7 @@ export const DEFAULT_BROWSER_BOOKMARKS: BrowserBookmark[] = [
   { name: "DEV Projects", url: `${PAGES}/projects/` },
 ];
 
-/** Old custom subdomains that moved to GitHub Pages (normalized key -> new URL). */
+/** Old custom subdomains that no longer answer (normalized key -> new URL). */
 export const LEGACY_URLS: Record<string, string> = {
   "https://react-shop.ahmetfuzunkaya.com": `${PAGES}/react-shop/`,
   "https://aw-component.ahmetfuzunkaya.com": `${PAGES}/awesome-web-components/`,
@@ -56,6 +56,10 @@ export const LEGACY_URLS: Record<string, string> = {
   "https://spider-solitaire.ahmetfuzunkaya.com": `${PAGES}/react-spider-solitaire/`,
   "https://rick-morty.ahmetfuzunkaya.com": `${PAGES}/react-rick-and-morty/`,
   "https://filmrev-movie.ahmetfuzunkaya.com": `${PAGES}/film-review-movie/`,
+  "https://vid-report.ahmetfuzunkaya.com": `${PAGES}/video-compression-analyzer/`,
+  "https://win11-react.ahmetfuzunkaya.com": `${PAGES}/react-os-win/`,
+  "https://element-api.ahmetfuzunkaya.com": `${PAGES}/element-api/`,
+  "https://tkm.ahmetfuzunkaya.com": "https://github.com/MihrimatriX/online-tas-kagit-makas",
 };
 
 /**
@@ -85,13 +89,12 @@ export const siteKey = (pageUrl: string): string => {
 export const PROJECT_FAVICON_BY_SITE: Record<string, string> = {
   "mihrimatrix.github.io/react-shop": `${import.meta.env.BASE_URL}icons/projects/react-shop.svg`,
   "mihrimatrix.github.io/awesome-web-components": `${import.meta.env.BASE_URL}icons/projects/aw-component.svg`,
-  "tkm.ahmetfuzunkaya.com": `${import.meta.env.BASE_URL}icons/projects/tkm.svg`,
   "mihrimatrix.github.io/easy-pomodoro": `${import.meta.env.BASE_URL}icons/projects/easy-pomodoro.svg`,
-  "vid-report.ahmetfuzunkaya.com": `${import.meta.env.BASE_URL}icons/projects/vid-report.svg`,
+  "mihrimatrix.github.io/video-compression-analyzer": `${import.meta.env.BASE_URL}icons/projects/vid-report.svg`,
   "muratyelol.com": `${import.meta.env.BASE_URL}icons/projects/muratyelol.svg`,
   "ecrinsuaritma.com": `${import.meta.env.BASE_URL}icons/projects/ecrinsuaritma.svg`,
-  "win11-react.ahmetfuzunkaya.com": `${import.meta.env.BASE_URL}icons/projects/react-os-win.svg`,
-  "element-api.ahmetfuzunkaya.com": `${import.meta.env.BASE_URL}icons/projects/element-api.svg`,
+  "mihrimatrix.github.io/react-os-win": `${import.meta.env.BASE_URL}icons/projects/react-os-win.svg`,
+  "mihrimatrix.github.io/element-api": `${import.meta.env.BASE_URL}icons/projects/element-api.svg`,
   "mihrimatrix.github.io/react-spider-solitaire": `${import.meta.env.BASE_URL}icons/projects/spider-solitaire.svg`,
   "mihrimatrix.github.io/react-rick-and-morty": `${import.meta.env.BASE_URL}icons/projects/rick-morty.svg`,
   "mihrimatrix.github.io/film-review-movie": `${import.meta.env.BASE_URL}icons/projects/filmrev-movie.svg`,
@@ -108,12 +111,30 @@ export const PROJECT_FAVICON_BY_SITE: Record<string, string> = {
   "mihrimatrix.github.io/nuvora-media-player": `${import.meta.env.BASE_URL}icons/projects/nuvora-media-player.png`,
   "mihrimatrix.github.io/glance-image-viewer": `${import.meta.env.BASE_URL}icons/projects/glance-image-viewer.svg`,
   "mihrimatrix.github.io/inlay-disc-studio": `${import.meta.env.BASE_URL}icons/projects/inlay-disc-studio.ico`,
+  "mihrimatrix.github.io/iphone-clone-react": `${import.meta.env.BASE_URL}icons/projects/iphone-clone-react.svg`,
+  "mihrimatrix.github.io/ps5-showcase": `${import.meta.env.BASE_URL}icons/projects/ps5-showcase.svg`,
+  "mihrimatrix.github.io/backend-dotnet": `${import.meta.env.BASE_URL}icons/projects/backend-dotnet.svg`,
+  "mihrimatrix.github.io/backend-spring": `${import.meta.env.BASE_URL}icons/projects/backend-spring.svg`,
+  "mihrimatrix.github.io/demo-social-media-api": `${import.meta.env.BASE_URL}icons/projects/demo-social-media-api.svg`,
+  "mihrimatrix.github.io/arr-stack": `${import.meta.env.BASE_URL}icons/projects/arr-stack.svg`,
   "mihrimatrix.github.io/projects": `${import.meta.env.BASE_URL}icons/projects/projects.svg`,
+};
+
+/** Local icons for the sites the browser simulates. Key: hostname without www. */
+const WEB_FAVICON_BY_HOST: Record<string, string> = {
+  "google.com": `${import.meta.env.BASE_URL}icons/web/google.svg`,
+  "youtube.com": `${import.meta.env.BASE_URL}icons/web/youtube.svg`,
+  "github.com": `${import.meta.env.BASE_URL}icons/web/github.svg`,
+  "wikipedia.org": `${import.meta.env.BASE_URL}icons/web/wikipedia.svg`,
+  "tr.wikipedia.org": `${import.meta.env.BASE_URL}icons/web/wikipedia.svg`,
+  "mail.google.com": `${import.meta.env.BASE_URL}icons/web/gmail.svg`,
+  "drive.google.com": `${import.meta.env.BASE_URL}icons/web/drive.svg`,
 };
 
 /** Favicons for GitHub-primary projects (owner/repo lowercase). */
 export const PROJECT_FAVICON_BY_GITHUB_REPO: Record<string, string> = {
   "mihrimatrix/photon-engine": `${import.meta.env.BASE_URL}icons/projects/photon-engine.svg`,
+  "mihrimatrix/online-tas-kagit-makas": `${import.meta.env.BASE_URL}icons/projects/tkm.svg`,
 };
 
 const isWebUrl = (value: string) => /^https?:\/\//i.test(value.trim());
@@ -181,7 +202,10 @@ export const readSeenDefaultKeys = (): Set<string> => {
     );
     return new Set(
       Array.isArray(parsed)
-        ? parsed.filter((key): key is string => typeof key === "string")
+        ? parsed
+            .filter((key): key is string => typeof key === "string")
+            // A project removed under its old address stays removed.
+            .map((key) => bookmarkKey(migrateLegacyUrl(key)))
         : [],
     );
   } catch {
@@ -233,6 +257,7 @@ export const faviconUrl = (pageUrl: string) => {
     if (repo && PROJECT_FAVICON_BY_GITHUB_REPO[repo]) {
       return PROJECT_FAVICON_BY_GITHUB_REPO[repo];
     }
+    if (WEB_FAVICON_BY_HOST[host]) return WEB_FAVICON_BY_HOST[host];
     return `https://www.google.com/s2/favicons?domain=${host}&sz=64`;
   } catch {
     return "";

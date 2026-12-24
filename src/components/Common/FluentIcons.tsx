@@ -103,8 +103,14 @@ import {
   ImageMultipleRegular,
   ImageRegular,
   MoreVerticalRegular,
-  NavigationRegular,
-  NetworkCheckRegular,
+  LocationRegular,
+  LaptopRegular,
+  BriefcaseRegular,
+  WrenchRegular,
+  BackspaceRegular,
+  DesktopTowerRegular,
+  PlugConnectedRegular,
+  RamRegular,
   OptionsRegular,
   PaintBrushRegular,
   PaintBucketRegular,
@@ -274,8 +280,14 @@ export const ListCollapse = wrap(TextCollapseRegular);
 export const Lock = wrap(LockClosedRegular);
 export const Minus = wrap(SubtractRegular);
 export const MoreVertical = wrap(MoreVerticalRegular);
-export const Navigation = wrap(NavigationRegular);
-export const Network = wrap(NetworkCheckRegular);
+export const Location = wrap(LocationRegular);
+export const Laptop = wrap(LaptopRegular);
+export const Briefcase = wrap(BriefcaseRegular);
+export const Wrench = wrap(WrenchRegular);
+export const Backspace = wrap(BackspaceRegular);
+export const DesktopTower = wrap(DesktopTowerRegular);
+export const Ethernet = wrap(PlugConnectedRegular);
+export const Memory = wrap(RamRegular);
 export const PaintBucket = wrap(PaintBucketRegular);
 export const Paintbrush = wrap(PaintBrushRegular);
 export const Pause = wrap(PauseRegular);

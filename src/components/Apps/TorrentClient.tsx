@@ -1,995 +1,585 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useEffect, useId, useState } from "react";
 import {
   Play,
   Pause,
   Plus,
   Trash2,
-  Settings,
   FolderOpen,
   FileText,
   Activity,
   Globe,
   Database,
 } from "../Common/FluentIcons";
-import "./torrent.css";
+import { useSystem } from "../../context/SystemContext";
+import { osConfirm } from "../../dialogs";
 import { OS_USER } from "../../osUser";
+import {
+  createTorrent,
+  DEFAULT_TORRENTS,
+  isComplete,
+  parseTorrent,
+  parseTorrentLink,
+  tickTorrent,
+  toggleTorrent,
+  TORRENT_STORAGE_KEY,
+  trackerHost,
+  type TorrentItem,
+  type TorrentStatus,
+} from "./torrentList";
+import {
+  emptyHistory,
+  formatSize,
+  formatSpeed,
+  graphPoints,
+  percentOf,
+  pushSample,
+  readList,
+  remainingTime,
+  writeList,
+} from "./transfers";
+import "./torrent.css";
 
-interface TorrentItem {
-  id: string;
-  name: string;
-  size: string;
-  totalBytes: number;
-  downloadedBytes: number;
-  uploadedBytes: number;
-  progress: number; // 0 to 100
-  status: "downloading" | "seeding" | "paused" | "stalled";
-  seedsConnected: number;
-  seedsTotal: number;
-  peersConnected: number;
-  peersTotal: number;
-  downSpeed: number; // in KB/s
-  upSpeed: number; // in KB/s
-  eta: string;
-  hash: string;
-  files: { name: string; size: string; progress: number }[];
-  trackers: { url: string; status: string; peers: number; msg: string }[];
-  peers: {
-    ip: string;
-    client: string;
-    progress: number;
-    downSpeed: number;
-    upSpeed: number;
-    country: string;
-  }[];
-}
+/** "all", a status, or the host of a tracker */
+type Filter =
+  | { by: "all" }
+  | { by: "status"; status: TorrentStatus }
+  | { by: "tracker"; host: string };
+
+const STATUS_LABELS: Record<TorrentStatus, string> = {
+  downloading: "İndiriliyor",
+  seeding: "Gönderiliyor",
+  paused: "Duraklatıldı",
+};
+
+const DETAIL_TABS = [
+  { id: "general", label: "Genel", Icon: FileText },
+  { id: "trackers", label: "İzleyiciler", Icon: Database },
+  { id: "peers", label: "Eşler", Icon: Globe },
+  { id: "speed", label: "Hız", Icon: Activity },
+  { id: "files", label: "İçerik", Icon: FolderOpen },
+] as const;
+
+type DetailTab = (typeof DETAIL_TABS)[number]["id"];
+
+const onePlace = new Intl.NumberFormat("tr-TR", {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 1,
+});
+
+const sumOf = (items: TorrentItem[], key: "downSpeed" | "upSpeed") =>
+  items.reduce((sum, item) => sum + item[key], 0);
+
+const matchesFilter = (item: TorrentItem, filter: Filter) => {
+  if (filter.by === "status") return item.status === filter.status;
+  if (filter.by === "tracker") {
+    return item.trackers.some((tracker) => trackerHost(tracker.url) === filter.host);
+  }
+  return true;
+};
+
+/** Smallest top of the graph scale: 3 MB/s */
+const MIN_GRAPH_SPEED = 3 * 1024;
+
+const Progress: React.FC<{ label: string; percent: number; seeding?: boolean }> = ({
+  label,
+  percent,
+  seeding,
+}) => (
+  <div className="torrent-progress-cell">
+    <div
+      className="torrent-progress"
+      role="progressbar"
+      aria-label={label}
+      aria-valuenow={percent}
+    >
+      <div
+        className={`torrent-progress-fill ${seeding ? "seeding" : ""}`}
+        style={{ width: `${percent}%` }}
+      />
+    </div>
+    <span>%{percent}</span>
+  </div>
+);
 
 export const TorrentClientApp: React.FC = () => {
-  const [torrents, setTorrents] = useState<TorrentItem[]>([
-    {
-      id: "1",
-      name: "ubuntu-24.04-desktop-amd64.iso.torrent",
-      size: "4.12 GB",
-      totalBytes: 4423680000,
-      downloadedBytes: 4423680000,
-      uploadedBytes: 1546188800, // 1.4 GB uploaded
-      progress: 100,
-      status: "seeding",
-      seedsConnected: 18,
-      seedsTotal: 124,
-      peersConnected: 8,
-      peersTotal: 54,
-      downSpeed: 0,
-      upSpeed: 145, // 145 KB/s upload
-      eta: "Sonsuz",
-      hash: "B4D8E9F6C8A237416A34F5C029BD1C7F32E27B1A",
-      files: [
-        {
-          name: "ubuntu-24.04-desktop-amd64.iso",
-          size: "4.12 GB",
-          progress: 100,
-        },
-      ],
-      trackers: [
-        {
-          url: "udp://tracker.opentrackr.org:1337/announce",
-          status: "Çalışıyor",
-          peers: 178,
-          msg: "Başarılı",
-        },
-        {
-          url: "udp://tracker.coppersurfer.tk:6969/announce",
-          status: "Çalışıyor",
-          peers: 120,
-          msg: "Başarılı",
-        },
-        {
-          url: "udp://open.stealth.si:80/announce",
-          status: "Çevrimdışı",
-          peers: 0,
-          msg: "Bağlantı zaman aşımı",
-        },
-      ],
-      peers: [
-        {
-          ip: "85.105.42.112",
-          client: "qBittorrent/4.6.3",
-          progress: 84.5,
-          downSpeed: 0,
-          upSpeed: 45,
-          country: "TR",
-        },
-        {
-          ip: "192.168.1.55",
-          client: "uTorrent/3.5.5",
-          progress: 99.2,
-          downSpeed: 0,
-          upSpeed: 80,
-          country: "US",
-        },
-        {
-          ip: "46.229.168.32",
-          client: "Transmission/4.0.2",
-          progress: 41.2,
-          downSpeed: 0,
-          upSpeed: 20,
-          country: "DE",
-        },
-      ],
-    },
-    {
-      id: "2",
-      name: "debian-12.5.0-amd64-netinst.iso.torrent",
-      size: "628 MB",
-      totalBytes: 658505728,
-      downloadedBytes: 395103436, // 60% done
-      uploadedBytes: 42106880,
-      progress: 60,
-      status: "downloading",
-      seedsConnected: 42,
-      seedsTotal: 340,
-      peersConnected: 68,
-      peersTotal: 850,
-      downSpeed: 8450, // 8.4 MB/s down
-      upSpeed: 210, // 210 KB/s up
-      eta: "25 sn",
-      hash: "C7CF12AA2190AF2C2D8C3E59B01CEF6D8A29DE2B",
-      files: [
-        {
-          name: "debian-12.5.0-amd64-netinst.iso",
-          size: "628 MB",
-          progress: 60,
-        },
-      ],
-      trackers: [
-        {
-          url: "udp://tracker.opentrackr.org:1337/announce",
-          status: "Çalışıyor",
-          peers: 1190,
-          msg: "Başarılı",
-        },
-        {
-          url: "udp://tracker.coppersurfer.tk:6969/announce",
-          status: "Çalışıyor",
-          peers: 840,
-          msg: "Başarılı",
-        },
-      ],
-      peers: [
-        {
-          ip: "88.230.12.98",
-          client: "qBittorrent/4.6.3",
-          progress: 100,
-          downSpeed: 2400,
-          upSpeed: 10,
-          country: "TR",
-        },
-        {
-          ip: "172.56.21.233",
-          client: "uTorrent/2.2.1",
-          progress: 74.3,
-          downSpeed: 4200,
-          upSpeed: 50,
-          country: "US",
-        },
-        {
-          ip: "194.25.101.4",
-          client: "Deluge/2.1.1",
-          progress: 58.1,
-          downSpeed: 1850,
-          upSpeed: 150,
-          country: "DE",
-        },
-      ],
-    },
-  ]);
-
-  const [selectedTorrentId, setSelectedTorrentId] = useState<string>("2");
-  const [activeFilter, setActiveFilter] = useState<
-    "all" | "downloading" | "seeding" | "paused"
-  >("all");
-  const [activeDetailTab, setActiveDetailTab] = useState<
-    "general" | "trackers" | "peers" | "speed" | "files"
-  >("general");
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [magnetLink, setMagnetLink] = useState("");
-
-  // SVG speed graph history (last 20 values for down and up speeds)
-  const [downSpeedHistory, setDownSpeedHistory] = useState<number[]>(
-    Array(20).fill(0),
+  const { isOnline } = useSystem();
+  const [{ torrents, down, up }, setState] = useState(() => ({
+    torrents: readList(TORRENT_STORAGE_KEY, parseTorrent, DEFAULT_TORRENTS),
+    down: emptyHistory(),
+    up: emptyHistory(),
+  }));
+  const [selectedId, setSelectedId] = useState(
+    () => (torrents.find((t) => t.status === "downloading") ?? torrents[0])?.id ?? "",
   );
-  const [upSpeedHistory, setUpSpeedHistory] = useState<number[]>(
-    Array(20).fill(0),
-  );
+  const [filter, setFilter] = useState<Filter>({ by: "all" });
+  const [detailTab, setDetailTab] = useState<DetailTab>("general");
+  const [isAdding, setIsAdding] = useState(false);
+  const [link, setLink] = useState("");
+  const [linkError, setLinkError] = useState("");
+  const titleId = useId();
+  const errorId = useId();
 
-  // Simulator interval
+  const updateTorrents = (update: (items: TorrentItem[]) => TorrentItem[]) =>
+    setState((prev) => ({ ...prev, torrents: update(prev.torrents) }));
+
   useEffect(() => {
-    const interval = setInterval(() => {
-      setTorrents((prev) =>
-        prev.map((t) => {
-          if (t.status !== "downloading") {
-            // If seeding, just simulate up speed variance
-            if (t.status === "seeding") {
-              const variance = Math.floor((Math.random() - 0.5) * 20);
-              return {
-                ...t,
-                upSpeed: Math.max(10, 150 + variance),
-                uploadedBytes:
-                  t.uploadedBytes + Math.max(10, 150 + variance) * 1024,
-              };
-            }
-            return t;
-          }
-
-          const nextDownloaded = t.downloadedBytes + t.downSpeed * 1024;
-          let nextProgress = Math.floor((nextDownloaded / t.totalBytes) * 100);
-
-          if (nextProgress >= 100) {
-            nextProgress = 100;
-            return {
-              ...t,
-              progress: 100,
-              downloadedBytes: t.totalBytes,
-              status: "seeding",
-              downSpeed: 0,
-              upSpeed: 180,
-              eta: "Sonsuz",
-            };
-          }
-
-          // Variate speeds
-          const baseDownSpeed = 8200; // KB/s
-          const downVariance = Math.floor((Math.random() - 0.5) * 1000);
-          const currentDownSpeed = Math.max(500, baseDownSpeed + downVariance);
-
-          const baseUpSpeed = 190;
-          const upVariance = Math.floor((Math.random() - 0.5) * 50);
-          const currentUpSpeed = Math.max(10, baseUpSpeed + upVariance);
-
-          // Recalculate ETA
-          const remainingSecs =
-            (t.totalBytes - nextDownloaded) / (currentDownSpeed * 1024);
-          const etaStr =
-            remainingSecs > 60
-              ? `${Math.floor(remainingSecs / 60)} dk ${Math.floor(remainingSecs % 60)} sn`
-              : `${Math.floor(remainingSecs)} sn`;
-
-          // Update detailed lists
-          const updatedPeers = t.peers.map((p) => {
-            const pVariance = Math.floor((Math.random() - 0.5) * 100);
-            return {
-              ...p,
-              progress: Math.min(100, p.progress + currentDownSpeed / 80000),
-              downSpeed: Math.max(0, p.downSpeed + pVariance),
-            };
-          });
-
-          return {
-            ...t,
-            downloadedBytes: nextDownloaded,
-            progress: nextProgress,
-            downSpeed: currentDownSpeed,
-            upSpeed: currentUpSpeed,
-            eta: etaStr,
-            peers: updatedPeers,
-            files: t.files.map((f) => ({ ...f, progress: nextProgress })),
-          };
-        }),
-      );
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, []);
-
-  // Update speed graph histories (ref so the interval isn't reset every tick)
-  const torrentsRef = useRef(torrents);
-  useEffect(() => {
-    torrentsRef.current = torrents;
+    writeList(TORRENT_STORAGE_KEY, torrents);
   }, [torrents]);
 
+  // One second of transfer; without a network everything just waits.
   useEffect(() => {
-    const interval = setInterval(() => {
-      const current = torrentsRef.current;
-      const currentDown = current.reduce((sum, t) => sum + t.downSpeed, 0);
-      const currentUp = current.reduce((sum, t) => sum + t.upSpeed, 0);
-
-      setDownSpeedHistory((prev) => [...prev.slice(1), currentDown]);
-      setUpSpeedHistory((prev) => [...prev.slice(1), currentUp]);
+    const interval = window.setInterval(() => {
+      setState((prev) => {
+        const downSpeed = isOnline ? sumOf(prev.torrents, "downSpeed") : 0;
+        const upSpeed = isOnline ? sumOf(prev.torrents, "upSpeed") : 0;
+        const idle = [downSpeed, upSpeed, ...prev.down, ...prev.up].every((v) => v === 0);
+        if (idle) return prev;
+        return {
+          torrents: isOnline
+            ? prev.torrents.map((item) => tickTorrent(item, () => Math.random() - 0.5))
+            : prev.torrents,
+          down: pushSample(prev.down, downSpeed),
+          up: pushSample(prev.up, upSpeed),
+        };
+      });
     }, 1000);
+    return () => window.clearInterval(interval);
+  }, [isOnline]);
 
-    return () => clearInterval(interval);
-  }, []);
+  const closeAddForm = () => {
+    setIsAdding(false);
+    setLink("");
+    setLinkError("");
+  };
 
-  // Actions
-  const handleAddTorrent = (e: React.FormEvent) => {
+  const handleAdd = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!magnetLink.trim()) return;
-
-    let torrentName = "yeni_indirme.torrent";
-    if (magnetLink.includes("dn=")) {
-      const match = magnetLink.match(/dn=([^&]+)/);
-      if (match) {
-        const raw = match[1].replace(/\+/g, " ");
-        let decoded = raw;
-        try {
-          decoded = decodeURIComponent(raw);
-        } catch {
-          /* malformed %-escape: keep raw name */
-        }
-        torrentName = decoded + ".torrent";
-      }
-    } else if (magnetLink.startsWith("http")) {
-      torrentName = magnetLink.split("/").pop() || "yeni_indirme.torrent";
+    const parsed = parseTorrentLink(link);
+    if (!parsed) {
+      setLinkError("Geçerli bir magnet bağlantısı veya .torrent adresi girin.");
+      return;
     }
-
-    const mockTotalBytes = 1450000000; // ~1.35 GB
-
-    const newTorrent: TorrentItem = {
-      id: Date.now().toString(),
-      name: torrentName,
-      size: "1.35 GB",
-      totalBytes: mockTotalBytes,
-      downloadedBytes: 0,
-      uploadedBytes: 0,
-      progress: 0,
-      status: "downloading",
-      seedsConnected: 25,
-      seedsTotal: 180,
-      peersConnected: 35,
-      peersTotal: 420,
-      downSpeed: 6400, // 6.4 MB/s
-      upSpeed: 180,
-      eta: "3 dk",
-      hash: Math.random().toString(16).substring(2, 42).toUpperCase(),
-      files: [
-        {
-          name: torrentName.replace(".torrent", ".iso"),
-          size: "1.35 GB",
-          progress: 0,
-        },
-      ],
-      trackers: [
-        {
-          url: "udp://tracker.opentrackr.org:1337/announce",
-          status: "Çalışıyor",
-          peers: 840,
-          msg: "Başarılı",
-        },
-        {
-          url: "udp://tracker.coppersurfer.tk:6969/announce",
-          status: "Çalışıyor",
-          peers: 420,
-          msg: "Başarılı",
-        },
-      ],
-      peers: [
-        {
-          ip: "78.160.85.22",
-          client: "qBittorrent/4.6.3",
-          progress: 98.4,
-          downSpeed: 3400,
-          upSpeed: 12,
-          country: "TR",
-        },
-        {
-          ip: "82.222.10.155",
-          client: "uTorrent/3.5.5",
-          progress: 12.3,
-          downSpeed: 1800,
-          upSpeed: 40,
-          country: "DE",
-        },
-      ],
-    };
-
-    setTorrents((prev) => [newTorrent, ...prev]);
-    setSelectedTorrentId(newTorrent.id);
-    setMagnetLink("");
-    setIsModalOpen(false);
+    if (parsed.hash && torrents.some((t) => t.hash === parsed.hash)) {
+      setLinkError("Bu torrent zaten listede.");
+      return;
+    }
+    const item = createTorrent(parsed.name, parsed.hash, Date.now());
+    updateTorrents((items) => [item, ...items]);
+    setFilter({ by: "all" });
+    setSelectedId(item.id);
+    closeAddForm();
   };
 
-  const handleToggleStatus = (id: string) => {
-    setTorrents((prev) =>
-      prev.map((t) => {
-        if (t.id === id) {
-          if (t.status === "downloading") {
-            return {
-              ...t,
-              status: "paused",
-              downSpeed: 0,
-              upSpeed: 0,
-              eta: "Duraklatıldı",
-            };
-          } else if (t.status === "paused") {
-            return {
-              ...t,
-              status: t.progress === 100 ? "seeding" : "downloading",
-              downSpeed: t.progress === 100 ? 0 : 5000,
-              upSpeed: 100,
-              ...(t.progress === 100 ? { eta: "Sonsuz" } : {}),
-            };
-          } else if (t.status === "seeding") {
-            return {
-              ...t,
-              status: "paused",
-              downSpeed: 0,
-              upSpeed: 0,
-              eta: "Duraklatıldı",
-            };
-          }
-        }
-        return t;
-      }),
+  const handleToggle = (id: string) =>
+    updateTorrents((items) =>
+      items.map((item) => (item.id === id ? toggleTorrent(item) : item)),
     );
-  };
 
-  const handleDeleteTorrent = (id: string) => {
-    if (
-      confirm(
-        "Seçili torrent dosyasını ve indirilen verileri diskten kaldırmak istediğinize emin misiniz?",
-      )
-    ) {
-      setTorrents((prev) => prev.filter((t) => t.id !== id));
-      if (selectedTorrentId === id) {
-        setSelectedTorrentId("");
-      }
+  const handleDelete = async (item: TorrentItem) => {
+    const confirmed = await osConfirm({
+      title: "Torrent kaldırılsın mı?",
+      body: `"${item.name}" aktarım listesinden kaldırılacak.`,
+      confirmLabel: "Kaldır",
+    });
+    if (confirmed) {
+      updateTorrents((items) => items.filter((other) => other.id !== item.id));
     }
   };
 
-  const getFilteredTorrents = () => {
-    switch (activeFilter) {
-      case "downloading":
-        return torrents.filter((t) => t.status === "downloading");
-      case "seeding":
-        return torrents.filter((t) => t.status === "seeding");
-      case "paused":
-        return torrents.filter((t) => t.status === "paused");
-      default:
-        return torrents;
-    }
-  };
+  const visible = torrents.filter((item) => matchesFilter(item, filter));
+  const selected = visible.find((item) => item.id === selectedId);
+  const trackerHosts = [
+    ...new Set(torrents.flatMap((t) => t.trackers.map((tracker) => trackerHost(tracker.url)))),
+  ].sort();
+  const isLive = (item: TorrentItem) => isOnline && item.status !== "paused";
+  /** Speeds and peers drop to zero while paused or offline. */
+  const live = (item: TorrentItem, value: number) => (isLive(item) ? value : 0);
+  const remaining = (item: TorrentItem) =>
+    isOnline && item.status === "downloading"
+      ? remainingTime(item.downloadedBytes, item.totalBytes, item.downSpeed)
+      : "∞";
+  const statusOf = (item: TorrentItem) =>
+    isOnline || item.status === "paused"
+      ? { className: item.status, label: STATUS_LABELS[item.status] }
+      : { className: "waiting", label: "Bağlantı yok" };
 
-  const selectedTorrent = torrents.find((t) => t.id === selectedTorrentId);
+  const renderFilter = (key: string, label: string, value: Filter, active: boolean) => (
+    <button
+      key={key}
+      type="button"
+      className={`torrent-sidebar-item ${active ? "active" : ""}`}
+      aria-pressed={active}
+      title={label}
+      onClick={() => setFilter(value)}
+    >
+      <span className="torrent-sidebar-label">{label}</span>
+      <span className="torrent-sidebar-badge">
+        {torrents.filter((item) => matchesFilter(item, value)).length}
+      </span>
+    </button>
+  );
 
-  const formatSpeed = (kbps: number) => {
-    if (kbps === 0) return "0 KB/s";
-    if (kbps > 1024) return `${(kbps / 1024).toFixed(1)} MB/s`;
-    return `${kbps} KB/s`;
-  };
-
-  const formatSize = (bytes: number) => {
-    if (bytes === 0) return "0 B";
-    const k = 1024;
-    const sizes = ["B", "KB", "MB", "GB", "TB"];
-    const i = Math.floor(Math.log(bytes) / Math.log(k));
-    return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + " " + sizes[i];
-  };
-
-  // SVG Chart path calculation
-  const renderChartPath = (history: number[]) => {
-    const maxVal = Math.max(...downSpeedHistory, ...upSpeedHistory, 3000); // scale up
-    const width = 600;
-    const height = 100;
-
-    const points = history
-      .map((val, idx) => {
-        const x = (idx / 19) * width;
-        const y = height - (val / maxVal) * (height - 10);
-        return `${x},${y}`;
-      })
-      .join(" ");
-
-    return points;
-  };
+  const graphMax = Math.max(...down, ...up, MIN_GRAPH_SPEED);
 
   return (
     <div className="torrent-container">
-      {/* Top menu bar */}
-      <div className="torrent-toolbar">
-        <button
-          className="torrent-tool-btn"
-          onClick={() => setIsModalOpen(true)}
-          title="Magnet Link Ekle"
-        >
-          <Plus size={18} style={{ color: "#0078d4" }} />
-        </button>
-        <button
-          className="torrent-tool-btn"
-          onClick={() =>
-            selectedTorrent && handleToggleStatus(selectedTorrent.id)
-          }
-          title="Başlat / Duraklat"
-        >
-          {selectedTorrent?.status === "paused" ? (
-            <Play size={16} style={{ color: "#107c41" }} />
-          ) : (
-            <Pause size={16} style={{ color: "#d83b01" }} />
+      <div className="torrent-app" inert={isAdding}>
+        <div className="torrent-toolbar">
+          <button
+            type="button"
+            className="torrent-tool-btn add"
+            onClick={() => setIsAdding(true)}
+            title="Torrent bağlantısı ekle"
+            aria-label="Torrent bağlantısı ekle"
+          >
+            <Plus size={18} />
+          </button>
+          <div className="torrent-tool-separator" />
+          <button
+            type="button"
+            className="torrent-tool-btn resume"
+            disabled={selected?.status !== "paused"}
+            onClick={() => selected && handleToggle(selected.id)}
+            title="Sürdür"
+            aria-label="Seçili torrenti sürdür"
+          >
+            <Play size={16} />
+          </button>
+          <button
+            type="button"
+            className="torrent-tool-btn pause"
+            disabled={!selected || selected.status === "paused"}
+            onClick={() => selected && handleToggle(selected.id)}
+            title="Duraklat"
+            aria-label="Seçili torrenti duraklat"
+          >
+            <Pause size={16} />
+          </button>
+          <button
+            type="button"
+            className="torrent-tool-btn remove"
+            disabled={!selected}
+            onClick={() => selected && void handleDelete(selected)}
+            title="Kaldır"
+            aria-label="Seçili torrenti kaldır"
+          >
+            <Trash2 size={16} />
+          </button>
+          {!isOnline && (
+            <span className="torrent-offline" role="status">
+              İnternet bağlantısı yok
+            </span>
           )}
-        </button>
-        <button
-          className="torrent-tool-btn"
-          onClick={() =>
-            selectedTorrent && handleDeleteTorrent(selectedTorrent.id)
-          }
-          title="Torrenti Kaldır"
-        >
-          <Trash2 size={16} style={{ color: "#ff3b30" }} />
-        </button>
-        <div className="torrent-tool-separator" />
-        <button className="torrent-tool-btn" title="Ayarlar">
-          <Settings size={16} />
-        </button>
-      </div>
-
-      {/* Main split dashboard */}
-      <div className="torrent-main">
-        {/* Left Tree sidebar */}
-        <div className="torrent-sidebar">
-          <div>
-            <div className="torrent-sidebar-section-title">Durumlar</div>
-            <div className="torrent-sidebar-list">
-              <div
-                className={`torrent-sidebar-item ${activeFilter === "all" ? "active" : ""}`}
-                onClick={() => setActiveFilter("all")}
-              >
-                <span>Tümü</span>
-                <span className="torrent-sidebar-badge">{torrents.length}</span>
-              </div>
-              <div
-                className={`torrent-sidebar-item ${activeFilter === "downloading" ? "active" : ""}`}
-                onClick={() => setActiveFilter("downloading")}
-              >
-                <span>İndirilenler</span>
-                <span className="torrent-sidebar-badge">
-                  {torrents.filter((t) => t.status === "downloading").length}
-                </span>
-              </div>
-              <div
-                className={`torrent-sidebar-item ${activeFilter === "seeding" ? "active" : ""}`}
-                onClick={() => setActiveFilter("seeding")}
-              >
-                <span>Gönderilenler</span>
-                <span className="torrent-sidebar-badge">
-                  {torrents.filter((t) => t.status === "seeding").length}
-                </span>
-              </div>
-              <div
-                className={`torrent-sidebar-item ${activeFilter === "paused" ? "active" : ""}`}
-                onClick={() => setActiveFilter("paused")}
-              >
-                <span>Duraklatılanlar</span>
-                <span className="torrent-sidebar-badge">
-                  {torrents.filter((t) => t.status === "paused").length}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <div className="torrent-sidebar-section-title">İzleyiciler</div>
-            <div className="torrent-sidebar-list">
-              <div className="torrent-sidebar-item">
-                <span>Aktif İzleyiciler</span>
-                <span className="torrent-sidebar-badge">2</span>
-              </div>
-            </div>
-          </div>
         </div>
 
-        {/* Right content grids */}
-        <div className="torrent-content">
-          {/* Torrent grid table list */}
-          <div className="torrent-grid-container">
-            <table className="torrent-table">
-              <thead>
-                <tr>
-                  <th>Adı</th>
-                  <th>Boyut</th>
-                  <th>Tamamlandı %</th>
-                  <th>Durum</th>
-                  <th>Eşler (Seeds/Peers)</th>
-                  <th>İndirme Hızı</th>
-                  <th>Gönderme Hızı</th>
-                  <th>Kalan Süre</th>
-                </tr>
-              </thead>
-              <tbody>
-                {getFilteredTorrents().map((t) => (
-                  <tr
-                    key={t.id}
-                    className={selectedTorrentId === t.id ? "selected" : ""}
-                    onClick={() => setSelectedTorrentId(t.id)}
-                    onDoubleClick={() => handleToggleStatus(t.id)}
-                    style={{ cursor: "pointer" }}
-                  >
-                    <td style={{ fontWeight: "500" }}>{t.name}</td>
-                    <td>{t.size}</td>
-                    <td>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "8px",
-                        }}
-                      >
-                        <div
-                          className="fdm-progress-bar-wrapper"
-                          style={{ width: "60px", height: "10px" }}
-                        >
-                          <div
-                            className={`fdm-progress-bar-fill ${t.status === "seeding" ? "seeding" : ""}`}
-                            style={{ width: `${t.progress}%` }}
-                          />
-                        </div>
-                        <span>{t.progress}%</span>
-                      </div>
-                    </td>
-                    <td>
-                      {t.status === "downloading" ? (
-                        <span className="torrent-status-text downloading">
-                          İndiriliyor
-                        </span>
-                      ) : t.status === "seeding" ? (
-                        <span className="torrent-status-text seeding">
-                          Gönderiliyor
-                        </span>
-                      ) : t.status === "paused" ? (
-                        <span className="torrent-status-text paused">
-                          Duraklatıldı
-                        </span>
-                      ) : (
-                        <span className="torrent-status-text stalled">
-                          Bekliyor
-                        </span>
-                      )}
-                    </td>
-                    <td>{`${t.seedsConnected} (${t.seedsTotal}) / ${t.peersConnected} (${t.peersTotal})`}</td>
-                    <td
-                      style={{
-                        color:
-                          t.status === "downloading" ? "#00d2fc" : "inherit",
-                      }}
-                    >
-                      {formatSpeed(t.downSpeed)}
-                    </td>
-                    <td
-                      style={{
-                        color:
-                          t.status === "seeding" || t.upSpeed > 0
-                            ? "#4cd964"
-                            : "inherit",
-                      }}
-                    >
-                      {formatSpeed(t.upSpeed)}
-                    </td>
-                    <td>{t.eta}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+        <div className="torrent-main">
+          <div className="torrent-sidebar">
+            <div className="torrent-sidebar-section" role="group" aria-label="Durum">
+              <div className="torrent-sidebar-title">Durum</div>
+              {renderFilter("all", "Tümü", { by: "all" }, filter.by === "all")}
+              {(Object.keys(STATUS_LABELS) as TorrentStatus[]).map((status) =>
+                renderFilter(
+                  status,
+                  STATUS_LABELS[status],
+                  { by: "status", status },
+                  filter.by === "status" && filter.status === status,
+                ),
+              )}
+            </div>
+            {trackerHosts.length > 0 && (
+              <div className="torrent-sidebar-section" role="group" aria-label="İzleyiciler">
+                <div className="torrent-sidebar-title">İzleyiciler</div>
+                {trackerHosts.map((host) =>
+                  renderFilter(
+                    host,
+                    host,
+                    { by: "tracker", host },
+                    filter.by === "tracker" && filter.host === host,
+                  ),
+                )}
+              </div>
+            )}
           </div>
 
-          {/* Details tabbed panel at bottom */}
-          {selectedTorrent && (
-            <div className="torrent-details">
-              <div className="torrent-details-tabs">
-                <button
-                  className={`torrent-details-tab ${activeDetailTab === "general" ? "active" : ""}`}
-                  onClick={() => setActiveDetailTab("general")}
-                >
-                  <FileText size={12} style={{ marginRight: "4px" }} /> Genel
-                </button>
-                <button
-                  className={`torrent-details-tab ${activeDetailTab === "trackers" ? "active" : ""}`}
-                  onClick={() => setActiveDetailTab("trackers")}
-                >
-                  <Database size={12} style={{ marginRight: "4px" }} />{" "}
-                  İzleyiciler
-                </button>
-                <button
-                  className={`torrent-details-tab ${activeDetailTab === "peers" ? "active" : ""}`}
-                  onClick={() => setActiveDetailTab("peers")}
-                >
-                  <Globe size={12} style={{ marginRight: "4px" }} /> Eşler
-                  (Peers)
-                </button>
-                <button
-                  className={`torrent-details-tab ${activeDetailTab === "speed" ? "active" : ""}`}
-                  onClick={() => setActiveDetailTab("speed")}
-                >
-                  <Activity size={12} style={{ marginRight: "4px" }} /> Hız
-                  Grafiği
-                </button>
-                <button
-                  className={`torrent-details-tab ${activeDetailTab === "files" ? "active" : ""}`}
-                  onClick={() => setActiveDetailTab("files")}
-                >
-                  <FolderOpen size={12} style={{ marginRight: "4px" }} />{" "}
-                  Dosyalar
-                </button>
-              </div>
-
-              <div className="torrent-details-content">
-                {activeDetailTab === "general" && (
-                  <table className="torrent-detail-table">
-                    <tbody>
-                      <tr>
-                        <td className="torrent-prop-label">İndirme Klasörü:</td>
-                        <td>{`C:\\Users\\${OS_USER.folderName}\\Downloads`}</td>
-                        <td className="torrent-prop-label">Hash Kod:</td>
-                        <td style={{ fontFamily: "monospace" }}>
-                          {selectedTorrent.hash}
+          <div className="torrent-content">
+            <div className="torrent-grid-container">
+              <table className="torrent-table">
+                <thead>
+                  <tr>
+                    <th>Ad</th>
+                    <th>Boyut</th>
+                    <th>İlerleme</th>
+                    <th>Durum</th>
+                    <th>Tohum</th>
+                    <th>Eş</th>
+                    <th>İnd. Hızı</th>
+                    <th>Gön. Hızı</th>
+                    <th>Kalan</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((t) => {
+                    const status = statusOf(t);
+                    return (
+                      <tr
+                        key={t.id}
+                        className={selectedId === t.id ? "selected" : ""}
+                        onClick={() => setSelectedId(t.id)}
+                        onDoubleClick={() => handleToggle(t.id)}
+                      >
+                        <td className="torrent-name-cell">
+                          <button
+                            type="button"
+                            className="torrent-name-btn"
+                            aria-pressed={selectedId === t.id}
+                            title={t.name}
+                          >
+                            {t.name}
+                          </button>
                         </td>
-                      </tr>
-                      <tr>
-                        <td className="torrent-prop-label">
-                          Tamamlanan Boyut:
+                        <td>{formatSize(t.totalBytes)}</td>
+                        <td>
+                          <Progress
+                            label={`${t.name} ilerlemesi`}
+                            percent={percentOf(t.downloadedBytes, t.totalBytes)}
+                            seeding={isComplete(t)}
+                          />
                         </td>
                         <td>
-                          {formatSize(selectedTorrent.downloadedBytes)} /{" "}
-                          {selectedTorrent.size}
+                          <span className={`torrent-status ${status.className}`}>
+                            {status.label}
+                          </span>
                         </td>
-                        <td className="torrent-prop-label">
-                          Gönderilen Boyut:
-                        </td>
-                        <td>{formatSize(selectedTorrent.uploadedBytes)}</td>
+                        <td>{`${live(t, t.seedsConnected)} (${t.seedsTotal})`}</td>
+                        <td>{`${live(t, t.peersConnected)} (${t.peersTotal})`}</td>
+                        <td>{formatSpeed(live(t, t.downSpeed))}</td>
+                        <td>{formatSpeed(live(t, t.upSpeed))}</td>
+                        <td>{remaining(t)}</td>
                       </tr>
-                      <tr>
-                        <td className="torrent-prop-label">
-                          Seeds Bağlantısı:
-                        </td>
-                        <td>
-                          {selectedTorrent.seedsConnected} bağlı (
-                          {selectedTorrent.seedsTotal} toplam)
-                        </td>
-                        <td className="torrent-prop-label">
-                          Peers Bağlantısı:
-                        </td>
-                        <td>
-                          {selectedTorrent.peersConnected} bağlı (
-                          {selectedTorrent.peersTotal} toplam)
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                )}
+                    );
+                  })}
+                </tbody>
+              </table>
+              {visible.length === 0 && (
+                <p className="torrent-empty" role="status">
+                  Burada torrent yok
+                </p>
+              )}
+            </div>
 
-                {activeDetailTab === "trackers" && (
-                  <table className="torrent-detail-list-table">
-                    <thead>
-                      <tr>
-                        <th>İzleyici URL</th>
-                        <th>Durum</th>
-                        <th>Aktif Eş Sayısı</th>
-                        <th>Mesaj</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedTorrent.trackers.map((tr, i) => (
-                        <tr key={i}>
-                          <td style={{ fontFamily: "monospace" }}>{tr.url}</td>
-                          <td
-                            style={{
-                              color:
-                                tr.status === "Çalışıyor"
-                                  ? "#4cd964"
-                                  : "#ff3b30",
-                            }}
-                          >
-                            {tr.status}
-                          </td>
-                          <td>{tr.peers}</td>
-                          <td>{tr.msg}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-
-                {activeDetailTab === "peers" && (
-                  <table className="torrent-detail-list-table">
-                    <thead>
-                      <tr>
-                        <th>IP Adresi</th>
-                        <th>İstemci Programı</th>
-                        <th>Eş İlerleme %</th>
-                        <th>İndirme (Down)</th>
-                        <th>Gönderme (Up)</th>
-                        <th>Bayrak</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedTorrent.peers.map((peer, i) => (
-                        <tr key={i}>
-                          <td style={{ fontFamily: "monospace" }}>{peer.ip}</td>
-                          <td>{peer.client}</td>
-                          <td>{peer.progress.toFixed(1)}%</td>
-                          <td
-                            style={{
-                              color: peer.downSpeed > 0 ? "#00d2fc" : "inherit",
-                            }}
-                          >
-                            {formatSpeed(peer.downSpeed)}
-                          </td>
-                          <td
-                            style={{
-                              color: peer.upSpeed > 0 ? "#4cd964" : "inherit",
-                            }}
-                          >
-                            {formatSpeed(peer.upSpeed)}
-                          </td>
-                          <td style={{ fontWeight: "bold" }}>{peer.country}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
-
-                {activeDetailTab === "speed" && (
-                  <div
-                    style={{
-                      display: "flex",
-                      flexDirection: "column",
-                      gap: "5px",
-                    }}
-                  >
-                    <div
-                      style={{
-                        display: "flex",
-                        gap: "15px",
-                        fontSize: "11px",
-                        color: "#aaa",
-                        marginBottom: "3px",
-                      }}
+            {selected && (
+              <div className="torrent-details">
+                <div className="torrent-details-tabs" role="group" aria-label="Torrent ayrıntıları">
+                  {DETAIL_TABS.map(({ id, label, Icon }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      className={`torrent-details-tab ${detailTab === id ? "active" : ""}`}
+                      aria-pressed={detailTab === id}
+                      onClick={() => setDetailTab(id)}
                     >
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "5px",
-                        }}
-                      >
-                        <div
-                          style={{
-                            width: "12px",
-                            height: "4px",
-                            backgroundColor: "#00d2fc",
-                          }}
-                        />
-                        <span>
-                          İndirme Hızı (Down):{" "}
-                          {formatSpeed(selectedTorrent.downSpeed)}
+                      <Icon size={12} /> {label}
+                    </button>
+                  ))}
+                </div>
+
+                <div className="torrent-details-content">
+                  {detailTab === "general" && (
+                    <dl className="torrent-props">
+                      <dt>Kayıt yolu:</dt>
+                      <dd>{`C:\\Users\\${OS_USER.folderName}\\Downloads`}</dd>
+                      <dt>Bilgi karması:</dt>
+                      <dd className="torrent-mono">{selected.hash}</dd>
+                      <dt>İndirilen:</dt>
+                      <dd>
+                        {formatSize(selected.downloadedBytes)} / {formatSize(selected.totalBytes)}
+                      </dd>
+                      <dt>Gönderilen:</dt>
+                      <dd>{formatSize(selected.uploadedBytes)}</dd>
+                      <dt>Tohumlar:</dt>
+                      <dd>
+                        {live(selected, selected.seedsConnected)} bağlı (toplam{" "}
+                        {selected.seedsTotal})
+                      </dd>
+                      <dt>Eşler:</dt>
+                      <dd>
+                        {live(selected, selected.peersConnected)} bağlı (toplam{" "}
+                        {selected.peersTotal})
+                      </dd>
+                    </dl>
+                  )}
+
+                  {detailTab === "trackers" && (
+                    <table className="torrent-detail-table">
+                      <thead>
+                        <tr>
+                          <th>Adres</th>
+                          <th>Durum</th>
+                          <th>Eş</th>
+                          <th>İleti</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selected.trackers.map((tracker) => {
+                          const works = isLive(selected) && !tracker.error;
+                          return (
+                            <tr key={tracker.url}>
+                              <td className="torrent-mono">{tracker.url}</td>
+                              <td>
+                                <span
+                                  className={`torrent-status ${works ? "seeding" : "error"}`}
+                                >
+                                  {works ? "Çalışıyor" : "Çalışmıyor"}
+                                </span>
+                              </td>
+                              <td>{works ? tracker.peers : 0}</td>
+                              <td>
+                                {isOnline ? tracker.error || "—" : "İnternet bağlantısı yok"}
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  )}
+
+                  {detailTab === "peers" &&
+                    (isLive(selected) ? (
+                      <table className="torrent-detail-table">
+                        <thead>
+                          <tr>
+                            <th>IP adresi</th>
+                            <th>İstemci</th>
+                            <th>İlerleme</th>
+                            <th>İnd. hızı</th>
+                            <th>Gön. hızı</th>
+                            <th>Ülke</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {selected.peers.map((peer) => (
+                            <tr key={peer.ip}>
+                              <td className="torrent-mono">{peer.ip}</td>
+                              <td>{peer.client}</td>
+                              <td>%{onePlace.format(peer.progress)}</td>
+                              <td>{formatSpeed(peer.downSpeed)}</td>
+                              <td>{formatSpeed(peer.upSpeed)}</td>
+                              <td>{peer.country}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    ) : (
+                      <p className="torrent-empty">Bağlı eş yok</p>
+                    ))}
+
+                  {detailTab === "speed" && (
+                    <div className="torrent-speed">
+                      <div className="torrent-legend">
+                        <span className="down">
+                          Toplam indirme: {formatSpeed(isOnline ? sumOf(torrents, "downSpeed") : 0)}
+                        </span>
+                        <span className="up">
+                          Toplam gönderme: {formatSpeed(isOnline ? sumOf(torrents, "upSpeed") : 0)}
                         </span>
                       </div>
-                      <div
-                        style={{
-                          display: "flex",
-                          alignItems: "center",
-                          gap: "5px",
-                        }}
+                      <svg
+                        className="torrent-chart"
+                        viewBox="0 0 100 100"
+                        preserveAspectRatio="none"
+                        role="img"
+                        aria-label="Son bir dakikanın indirme ve gönderme hızı grafiği"
                       >
-                        <div
-                          style={{
-                            width: "12px",
-                            height: "4px",
-                            backgroundColor: "#4cd964",
-                          }}
-                        />
-                        <span>
-                          Gönderme Hızı (Up):{" "}
-                          {formatSpeed(selectedTorrent.upSpeed)}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="torrent-speed-chart">
-                      <svg width="100%" height="100%">
-                        <polyline
-                          fill="none"
-                          stroke="#00d2fc"
-                          strokeWidth="2.5"
-                          points={renderChartPath(downSpeedHistory)}
-                        />
-                        <polyline
-                          fill="none"
-                          stroke="#4cd964"
-                          strokeWidth="2.5"
-                          points={renderChartPath(upSpeedHistory)}
-                        />
+                        <polyline className="down" points={graphPoints(down, graphMax)} />
+                        <polyline className="up" points={graphPoints(up, graphMax)} />
                       </svg>
                     </div>
-                  </div>
-                )}
+                  )}
 
-                {activeDetailTab === "files" && (
-                  <table className="torrent-detail-list-table">
-                    <thead>
-                      <tr>
-                        <th>Dosya İsmi</th>
-                        <th>Boyut</th>
-                        <th>İlerleme Oranı</th>
-                        <th>Öncelik</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {selectedTorrent.files.map((file, i) => (
-                        <tr key={i}>
-                          <td>{file.name}</td>
-                          <td>{file.size}</td>
-                          <td>
-                            <div
-                              style={{
-                                display: "flex",
-                                alignItems: "center",
-                                gap: "8px",
-                              }}
-                            >
-                              <div
-                                className="fdm-progress-bar-wrapper"
-                                style={{ width: "60px", height: "8px" }}
-                              >
-                                <div
-                                  className="fdm-progress-bar-fill"
-                                  style={{ width: `${file.progress}%` }}
-                                />
-                              </div>
-                              <span>{file.progress}%</span>
-                            </div>
-                          </td>
-                          <td style={{ color: "#4cd964", fontWeight: "500" }}>
-                            Yüksek (High)
-                          </td>
+                  {detailTab === "files" && (
+                    <table className="torrent-detail-table">
+                      <thead>
+                        <tr>
+                          <th>Ad</th>
+                          <th>Boyut</th>
+                          <th>İlerleme</th>
+                          <th>Öncelik</th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                )}
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td>{selected.name}</td>
+                          <td>{formatSize(selected.totalBytes)}</td>
+                          <td>
+                            <Progress
+                              label="Dosya ilerlemesi"
+                              percent={percentOf(selected.downloadedBytes, selected.totalBytes)}
+                              seeding={isComplete(selected)}
+                            />
+                          </td>
+                          <td>Normal</td>
+                        </tr>
+                      </tbody>
+                    </table>
+                  )}
+                </div>
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Add Torrent URL popup modal */}
-      {isModalOpen && (
-        <div className="fdm-modal-overlay">
+      {isAdding && (
+        <div
+          className="torrent-modal-overlay"
+          onKeyDown={(e) => {
+            if (e.key !== "Escape") return;
+            e.stopPropagation();
+            closeAddForm();
+          }}
+        >
           <form
-            className="fdm-modal glass"
-            style={{ width: "480px" }}
-            onSubmit={handleAddTorrent}
+            className="torrent-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={titleId}
+            onSubmit={handleAdd}
           >
-            <h3 className="fdm-modal-title">
-              Magnet Link veya Torrent URL Ekle
+            <h3 id={titleId} className="torrent-modal-title">
+              Torrent Bağlantısı Ekle
             </h3>
-            <div
-              style={{
-                fontSize: "12px",
-                color: "#a6a9b6",
-                marginBottom: "8px",
-              }}
-            >
-              Magnet baglantisini (magnet:?xt=urn:btih:...) buraya yapistirin:
-            </div>
-            <textarea
-              className="fdm-input"
-              placeholder="magnet:?xt=urn:btih:..."
-              value={magnetLink}
-              onChange={(e) => setMagnetLink(e.target.value)}
-              style={{
-                minHeight: "80px",
-                fontFamily: "monospace",
-                resize: "vertical",
-              }}
-              autoFocus
-            />
-            <div className="fdm-modal-buttons">
-              <button
-                type="button"
-                className="fdm-btn btn-cancel"
-                onClick={() => setIsModalOpen(false)}
-              >
+            <label className="torrent-field">
+              <span>Magnet bağlantısını veya .torrent adresini buraya yapıştırın:</span>
+              <textarea
+                className="torrent-input"
+                placeholder="magnet:?xt=urn:btih:…"
+                value={link}
+                onChange={(e) => {
+                  setLink(e.target.value);
+                  setLinkError("");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key !== "Enter" || e.shiftKey) return;
+                  e.preventDefault();
+                  e.currentTarget.form?.requestSubmit();
+                }}
+                aria-invalid={linkError !== ""}
+                aria-describedby={linkError ? errorId : undefined}
+                spellCheck={false}
+                autoFocus
+              />
+            </label>
+            {linkError && (
+              <p id={errorId} className="torrent-field-error" role="alert">
+                {linkError}
+              </p>
+            )}
+            <div className="torrent-modal-buttons">
+              <button type="button" className="torrent-btn" onClick={closeAddForm}>
                 İptal
               </button>
-              <button type="submit" className="fdm-btn btn-submit">
-                Yükle
+              <button type="submit" className="torrent-btn primary">
+                İndir
               </button>
             </div>
           </form>

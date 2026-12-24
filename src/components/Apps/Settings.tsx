@@ -1,9 +1,14 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { APP_CATALOG } from "../../appCatalog";
 import { useSystem } from "../../context/SystemContext";
-import type { WindowParams } from "../../context/WindowContext";
+import { useWindow, type WindowParams } from "../../context/WindowContext";
+import { getPreferences, relativeTime, setPreference, usePreferences } from "../../preferences";
+import { canNarrate } from "../../hooks/useNarrator";
+import { NETWORK_INFO, SYSTEM_INFO } from "../../systemInfo";
+import { matchesSearch } from "../../turkish";
 import {
   Paintbrush,
-  Cpu,
+  Laptop,
   Smartphone,
   Globe,
   Grid,
@@ -16,12 +21,18 @@ import {
   ChevronRight,
   Monitor,
   Volume2,
+  VolumeX,
   HardDrive,
   Battery,
   Bluetooth,
   Wifi,
+  WifiOff,
+  Ethernet,
+  Plane,
+  Info,
   Moon,
   Sun,
+  SunDim,
   ArrowLeft,
   Checkmark,
   Image,
@@ -29,20 +40,29 @@ import {
   Grid as StartGlyph,
   Monitor as TaskbarGlyph,
 } from "../Common/FluentIcons";
+import { AppWindowIcon } from "../Common/Win11Icons";
 import { OS_USER } from "../../osUser";
-import { LIVE_WALLPAPER_ID, STATIC_WALLPAPERS, WALLPAPERS, isLiveWallpaper } from "../../wallpapers";
+import {
+  LIVE_WALLPAPER_ID,
+  STATIC_WALLPAPERS,
+  WALLPAPERS,
+  isLiveWallpaper,
+  wallpaperName,
+} from "../../wallpapers";
 import { ACCENT_SWATCHES } from "../../accent";
 import LiveWallpaper from "../Desktop/LiveWallpaper";
 import {
   WIFI_SSID,
   BLUETOOTH_CONNECTED_DEVICES,
 } from "../../networkState";
+import { ramSpeedMHz, readBiosSettings } from "../Boot/biosSettings";
+import { STORE_APPS } from "./storeApps";
+import { useUninstallApp } from "./useUninstallApp";
 import "./settings.css";
 
 interface SettingsProps {
   params?: WindowParams;
 }
-
 
 type NavId =
   | "system"
@@ -56,6 +76,101 @@ type NavId =
   | "privacy"
   | "update";
 
+/** Parts of the Sistem page that a tile or another app can open directly. */
+type Section = "display" | "sound" | "about";
+
+interface NavPoint {
+  tab: string;
+  sub: SubPage;
+  section?: Section;
+}
+
+/** "display" and "sound" are places on the Sistem page, not pages. */
+const navPoint = (tab = "system"): NavPoint =>
+  tab === "display" || tab === "sound"
+    ? { tab: "system", sub: null, section: tab }
+    : { tab, sub: null };
+
+const SIDEBAR_ITEMS: { id: NavId; name: string; keywords: string; icon: React.ReactNode }[] = [
+  {
+    id: "system",
+    name: "Sistem",
+    keywords:
+      "ekran parlaklık gece ışığı ses düzeyi sessiz depolama disk güç pil enerji tasarrufu hakkında cihaz özellikleri işlemci bellek ram sürüm bilgisayar adı",
+    icon: <Laptop size={16} />,
+  },
+  {
+    id: "devices",
+    name: "Bluetooth ve cihazlar",
+    keywords: "bağlı cihaz kablosuz",
+    icon: <Smartphone size={16} />,
+  },
+  {
+    id: "network",
+    name: "Ağ ve İnternet",
+    keywords: "wi-fi wifi kablosuz ethernet uçak modu ip adresi dns bağlantı",
+    icon: <Globe size={16} />,
+  },
+  {
+    id: "personalization",
+    name: "Kişiselleştirme",
+    keywords:
+      "duvar kağıdı arka plan tema renkler vurgu rengi koyu açık karanlık mod kilit ekranı başlat görev çubuğu",
+    icon: <Paintbrush size={16} />,
+  },
+  {
+    id: "apps",
+    name: "Uygulamalar",
+    keywords: "yüklü uygulamalar program kaldır",
+    icon: <Grid size={16} />,
+  },
+  {
+    id: "accounts",
+    name: "Hesaplar",
+    keywords: "kullanıcı profil oturum ayarların saklandığı yer",
+    icon: <User size={16} />,
+  },
+  {
+    id: "time",
+    name: "Zaman ve dil",
+    keywords: "saat tarih saat dilimi bölge bölgesel biçim türkçe",
+    icon: <Clock size={16} />,
+  },
+  {
+    id: "accessibility",
+    name: "Erişilebilirlik",
+    keywords: "ekran okuyucusu sesli okuma görme",
+    icon: <Accessibility size={16} />,
+  },
+  {
+    id: "privacy",
+    name: "Gizlilik ve güvenlik",
+    keywords: "izinler konum kamera mikrofon erişimi",
+    icon: <Shield size={16} />,
+  },
+  {
+    id: "update",
+    name: "Windows Update",
+    keywords: "güncelleştirme güncelleme denetle otomatik",
+    icon: <RefreshCw size={16} />,
+  },
+];
+
+/** "(UTC+03:00) İstanbul", from the clock the whole desktop uses. */
+const timeZoneLabel = (now: number): string => {
+  const minutes = -new Date(now).getTimezoneOffset();
+  const part = (value: number) => String(Math.floor(value)).padStart(2, "0");
+  const offset = `${minutes < 0 ? "-" : "+"}${part(Math.abs(minutes) / 60)}:${part(Math.abs(minutes) % 60)}`;
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "";
+  const city = zone === "Europe/Istanbul" ? "İstanbul" : zone.split("/").pop()?.replace(/_/g, " ");
+  return `(UTC${offset}) ${city ?? ""}`.trim();
+};
+
+/** With automatic updates on, Windows looks once an hour by itself. */
+const UPDATE_INTERVAL = 60 * 60_000;
+
+const terabytes = (gigabytes: number) =>
+  `${(gigabytes / 1000).toLocaleString("tr-TR", { maximumFractionDigits: 2 })} TB`;
 
 const SettingsSwitch: React.FC<{
   active: boolean;
@@ -86,12 +201,12 @@ type SubPage = "background" | "colors" | null;
 
 /** Ready-made themes: wallpaper + mode + accent, as in Personalisation › Themes. */
 const THEMES: { name: string; wallpaper: string; mode: "light" | "dark"; accent: string }[] = [
-  { name: "Windows (açık)", wallpaper: STATIC_WALLPAPERS[0], mode: "light", accent: "#0078d4" },
-  { name: "Windows (koyu)", wallpaper: STATIC_WALLPAPERS[0], mode: "dark", accent: "#0078d4" },
-  { name: "Canlı", wallpaper: LIVE_WALLPAPER_ID, mode: "dark", accent: "#8764b8" },
-  { name: "Gün batımı", wallpaper: STATIC_WALLPAPERS[1], mode: "dark", accent: "#ca5010" },
+  { name: "Windows (açık)", wallpaper: LIVE_WALLPAPER_ID, mode: "light", accent: "#0078d4" },
+  { name: "Windows (koyu)", wallpaper: LIVE_WALLPAPER_ID, mode: "dark", accent: "#0078d4" },
+  { name: "MSI Dragon", wallpaper: STATIC_WALLPAPERS[0], mode: "dark", accent: "#d13438" },
+  { name: "Gece", wallpaper: STATIC_WALLPAPERS[1], mode: "dark", accent: "#6b69d6" },
   { name: "Akış", wallpaper: STATIC_WALLPAPERS[2], mode: "light", accent: "#0099bc" },
-  { name: "Parıltı", wallpaper: STATIC_WALLPAPERS[3], mode: "dark", accent: "#c239b3" },
+  { name: "Mermer", wallpaper: STATIC_WALLPAPERS[4], mode: "dark", accent: "#ef6950" },
 ];
 
 const WallpaperSwatch: React.FC<{ wallpaper: string; className?: string; children?: React.ReactNode }> = ({
@@ -141,16 +256,17 @@ const SettingsRow: React.FC<{
       <span className="settings-row-title">{title}</span>
       {desc && <span className="settings-row-desc">{desc}</span>}
     </span>
-    {trailing ?? <ChevronRight size={16} className="settings-row-chevron" />}
+    {trailing ?? (onClick && <ChevronRight size={16} className="settings-row-chevron" />)}
   </div>
 );
 
 const GroupCard: React.FC<{
   children: React.ReactNode;
   title?: string;
-}> = ({ children, title }) => (
-  <div className="settings-group-card">
-    {title && <h3 className="settings-group-title">{title}</h3>}
+  section?: Section;
+}> = ({ children, title, section }) => (
+  <div className="settings-group-card" data-section={section}>
+    {title && <h2 className="settings-group-title">{title}</h2>}
     <div className="settings-group-body">{children}</div>
   </div>
 );
@@ -169,22 +285,30 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
     setBluetooth,
     brightness,
     setBrightness,
+    volume,
+    setVolume,
+    toggleMute,
+    isOnline,
+    installedAppIds,
     airplaneMode,
     setAirplaneMode,
     energySaver,
     setEnergySaver,
   } = useSystem();
 
-  const [nav, setNav] = useState<{ tab: string; sub: SubPage }>({
-    tab: params?.tab || "system",
-    sub: null,
-  });
-  const [navHistory, setNavHistory] = useState<{ tab: string; sub: SubPage }[]>([]);
+  const { openApp } = useWindow();
+  const preferences = usePreferences();
+  const uninstall = useUninstallApp();
+
+  const [nav, setNav] = useState<NavPoint>(() => navPoint(params?.tab));
+  const [navHistory, setNavHistory] = useState<NavPoint[]>([]);
   const activeTab = nav.tab;
   const goTo = (tab: string, sub: SubPage = null) => {
-    if (tab === nav.tab && sub === nav.sub) return;
-    setNavHistory((prev) => [...prev, nav]);
-    setNav({ tab, sub });
+    const next = { ...navPoint(tab), sub };
+    // Moving around within a page is not a step to come back from.
+    if (next.tab !== nav.tab || next.sub !== nav.sub) setNavHistory((prev) => [...prev, nav]);
+    else if (!next.section) return;
+    setNav(next);
   };
   const setActiveTab = (tab: string) => goTo(tab);
   const goBack = () => {
@@ -193,6 +317,25 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
     setNavHistory((prev) => prev.slice(0, -1));
     setNav(previous);
   };
+
+  const mainRef = useRef<HTMLElement>(null);
+  const showSection = (section: Section | undefined, behavior?: ScrollBehavior) => {
+    const main = mainRef.current;
+    let top = 0;
+    // Offsets, not rectangles: the opening window is still being scaled.
+    let node: Element | null | undefined =
+      section && main?.querySelector(`[data-section="${section}"]`);
+    while (node instanceof HTMLElement && node !== main) {
+      top += node.offsetTop;
+      node = node.offsetParent;
+    }
+    main?.scrollTo({ top: top - 16, behavior });
+  };
+  // A new page starts at its top, or at the section that was asked for.
+  useEffect(() => {
+    showSection(nav.section, nav.section ? "smooth" : "auto");
+  }, [nav]);
+
   const [recentAccents, setRecentAccents] = useState<string[]>(() =>
     [accentColor, "#0078d4", "#ca5010", "#107c10", "#8764b8"].filter(
       (color, index, all) => all.indexOf(color) === index,
@@ -204,73 +347,61 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
   };
   const [sidebarSearch, setSidebarSearch] = useState("");
   const [isCheckingUpdate, setIsCheckingUpdate] = useState(false);
-  const [updateHeader, setUpdateHeader] = useState("Güncelsiniz");
-  const [updateCheckedText, setUpdateCheckedText] = useState(
-    "Son denetleme: Bugün, 16:56",
-  );
-
-  const [mockSettings, setMockSettings] = useState<{ [key: string]: boolean }>({
-    fastBoot: true,
-    autoUpdate: true,
-    diagnosticData: false,
-    developerMode: false,
-    locationServices: true,
-    cameraAccess: true,
-    microphoneAccess: true,
-    autoTime: true,
-    narrator: false,
-    monoAudio: false,
-  });
-
-  const toggleMockSetting = (key: string) => {
-    setMockSettings((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
-
-  const handleCheckForUpdates = () => {
-    setIsCheckingUpdate(true);
-    setUpdateHeader("Güncelleştirmeler denetleniyor...");
-    setTimeout(() => {
+  const [updateFailed, setUpdateFailed] = useState(false);
+  useEffect(() => {
+    if (!isCheckingUpdate) return;
+    const timer = window.setTimeout(() => {
       setIsCheckingUpdate(false);
-      setUpdateHeader("Güncelsiniz");
-      setUpdateCheckedText("Son denetleme: Az önce");
+      setUpdateFailed(!isOnline);
+      if (isOnline) setPreference("lastUpdateCheck", Date.now());
     }, 1500);
-  };
+    return () => window.clearTimeout(timer);
+  }, [isCheckingUpdate, isOnline]);
+
+  // Keeps "5 dk önce" true while the window stays open.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(timer);
+  }, []);
+  useEffect(() => {
+    if (!preferences.autoUpdate || !isOnline) return;
+    const checkIfDue = () => {
+      if (Date.now() - getPreferences().lastUpdateCheck > UPDATE_INTERVAL) {
+        setPreference("lastUpdateCheck", Date.now());
+      }
+    };
+    checkIfDue();
+    const timer = window.setInterval(checkIfDue, 60_000);
+    return () => window.clearInterval(timer);
+  }, [preferences.autoUpdate, isOnline]);
+  const lastCheck = `Son denetleme: ${relativeTime(preferences.lastUpdateCheck, now)}`;
+  const updateHeader = isCheckingUpdate
+    ? "Güncelleştirmeler denetleniyor…"
+    : updateFailed
+      ? "Güncelleştirmeler denetlenemedi"
+      : "Güncelsiniz";
+
+  const installedApps = APP_CATALOG.filter(
+    (app) => app.id === "store" || installedAppIds.includes(app.id),
+  ).sort((a, b) => a.title.localeCompare(b.title, "tr"));
+
+  const networkStatus = isOnline
+    ? `Bağlı · ${WIFI_SSID} · İnternet erişimi`
+    : airplaneMode
+      ? "Çevrimdışı · Uçak modu açık"
+      : "Çevrimdışı · Wi-Fi kapalı";
 
   // Depend on the params object, not params.tab: the window reducer creates a
   // new params object per openApp, so re-requesting the same tab still switches.
   useEffect(() => {
     if (!params?.tab) return;
-    const timer = window.setTimeout(() => setNav({ tab: params.tab as string, sub: null }), 0);
+    const timer = window.setTimeout(() => setNav(navPoint(params.tab)), 0);
     return () => window.clearTimeout(timer);
   }, [params]);
 
-  const sidebarItems: { id: NavId; name: string; icon: React.ReactNode }[] = [
-    { id: "system", name: "Sistem", icon: <Cpu size={16} /> },
-    {
-      id: "devices",
-      name: "Bluetooth ve cihazlar",
-      icon: <Smartphone size={16} />,
-    },
-    { id: "network", name: "Ağ ve İnternet", icon: <Globe size={16} /> },
-    {
-      id: "personalization",
-      name: "Kişiselleştirme",
-      icon: <Paintbrush size={16} />,
-    },
-    { id: "apps", name: "Uygulamalar", icon: <Grid size={16} /> },
-    { id: "accounts", name: "Hesaplar", icon: <User size={16} /> },
-    { id: "time", name: "Zaman ve dil", icon: <Clock size={16} /> },
-    {
-      id: "accessibility",
-      name: "Erişilebilirlik",
-      icon: <Accessibility size={16} />,
-    },
-    { id: "privacy", name: "Gizlilik ve güvenlik", icon: <Shield size={16} /> },
-    { id: "update", name: "Windows Update", icon: <RefreshCw size={16} /> },
-  ];
-
-  const filteredSidebarItems = sidebarItems.filter((item) =>
-    item.name.toLowerCase().includes(sidebarSearch.toLowerCase()),
+  const filteredSidebarItems = SIDEBAR_ITEMS.filter((item) =>
+    matchesSearch(sidebarSearch, item.name, item.keywords),
   );
 
   return (
@@ -317,6 +448,8 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
               className={`sidebar-nav-item ${activeTab === item.id ? "active" : ""}`}
               onClick={() => setActiveTab(item.id)}
               aria-current={activeTab === item.id ? "page" : undefined}
+              aria-label={item.name}
+              title={item.name}
             >
               {activeTab === item.id && (
                 <span className="active-indicator" aria-hidden />
@@ -325,10 +458,15 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
               <span className="sidebar-nav-label">{item.name}</span>
             </button>
           ))}
+          {filteredSidebarItems.length === 0 && (
+            <p className="sidebar-no-results" role="status">
+              Sonuç yok
+            </p>
+          )}
         </nav>
       </aside>
 
-      <main className="settings-main-content">
+      <main className="settings-main-content" ref={mainRef}>
         {/* SYSTEM HOME */}
         {activeTab === "system" && (
           <div className="settings-tab-view animate-fade-in">
@@ -338,18 +476,16 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
               <div className="settings-hero-copy">
                 <h2 className="settings-hero-title">{OS_USER.hostname}</h2>
                 <p className="settings-hero-sub">
-                  Windows 11 Pro · React Web Edition · 26H2
+                  {SYSTEM_INFO.os} · React Web Edition · {SYSTEM_INFO.version}
                 </p>
                 <p className="settings-hero-meta">
-                  AMD EPYC 9965 · 256 GB RAM · NVMe 2 TB
+                  {SYSTEM_INFO.cpuShort} · {SYSTEM_INFO.ramGB} GB RAM · NVMe{" "}
+                  {terabytes(SYSTEM_INFO.diskTotalGB)}
                 </p>
                 <button
                   type="button"
                   className="settings-hero-cta"
-                  onClick={() => {
-                    const el = document.getElementById("settings-about");
-                    el?.scrollIntoView({ behavior: "smooth" });
-                  }}
+                  onClick={() => showSection("about", "smooth")}
                 >
                   Bu bilgisayar hakkında
                 </button>
@@ -364,9 +500,9 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
               <button
                 type="button"
                 className="settings-shortcut-tile"
-                onClick={() => setActiveTab("personalization")}
+                onClick={() => showSection("display", "smooth")}
               >
-                <Paintbrush size={22} />
+                <Monitor size={22} />
                 <span>
                   <strong>Ekran</strong>
                   <small>Parlaklık, gece ışığı</small>
@@ -375,12 +511,12 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
               <button
                 type="button"
                 className="settings-shortcut-tile"
-                onClick={() => setActiveTab("system")}
+                onClick={() => showSection("sound", "smooth")}
               >
-                <Volume2 size={22} />
+                {volume === 0 ? <VolumeX size={22} /> : <Volume2 size={22} />}
                 <span>
                   <strong>Ses</strong>
-                  <small>Çıkış birimleri, düzey</small>
+                  <small>{volume === 0 ? "Sessiz" : `Düzey %${volume}`}</small>
                 </span>
               </button>
               <button
@@ -388,10 +524,10 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
                 className="settings-shortcut-tile"
                 onClick={() => setActiveTab("network")}
               >
-                <Wifi size={22} />
+                {isOnline ? <Wifi size={22} /> : <WifiOff size={22} />}
                 <span>
                   <strong>Wi-Fi</strong>
-                  <small>{wifi ? WIFI_SSID : "Kapalı"}</small>
+                  <small>{isOnline ? WIFI_SSID : "Kapalı"}</small>
                 </span>
               </button>
               <button
@@ -402,7 +538,7 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
                 <RefreshCw size={22} />
                 <span>
                   <strong>Windows Update</strong>
-                  <small>Güncelsiniz</small>
+                  <small>{updateHeader}</small>
                 </span>
               </button>
               <button
@@ -420,6 +556,7 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
                 type="button"
                 className="settings-shortcut-tile"
                 onClick={() => setEnergySaver(!energySaver)}
+                aria-pressed={energySaver}
               >
                 <Battery size={22} />
                 <span>
@@ -429,11 +566,11 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
               </button>
             </div>
 
-            <GroupCard>
+            <GroupCard title="Ekran" section="display">
               <SettingsRow
-                icon={<Monitor size={18} />}
-                title="Ekran"
-                desc={`Parlaklık %${brightness}`}
+                icon={<SunDim size={18} />}
+                title="Parlaklık"
+                desc={`%${brightness}`}
                 trailing={
                   <input
                     type="range"
@@ -443,14 +580,58 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
                     value={brightness}
                     onChange={(e) => setBrightness(Number(e.target.value))}
                     aria-label="Parlaklık"
-                    onClick={(e) => e.stopPropagation()}
                   />
                 }
               />
               <SettingsRow
+                icon={<Moon size={18} />}
+                title="Gece ışığı"
+                desc="Mavi ışığı engellemek için daha sıcak renkler kullanır"
+                trailing={
+                  <SettingsSwitch
+                    active={preferences.nightLight}
+                    onClick={() => setPreference("nightLight", !preferences.nightLight)}
+                    label="Gece ışığı"
+                  />
+                }
+              />
+            </GroupCard>
+
+            <GroupCard title="Ses" section="sound">
+              <SettingsRow
+                icon={volume === 0 ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                title="Ses düzeyi"
+                desc={volume === 0 ? "Sessiz" : `%${volume}`}
+                trailing={
+                  <span className="settings-volume">
+                    <input
+                      type="range"
+                      className="settings-inline-slider"
+                      min={0}
+                      max={100}
+                      value={volume}
+                      onChange={(e) => setVolume(Number(e.target.value))}
+                      aria-label="Ses düzeyi"
+                    />
+                    <button
+                      type="button"
+                      className="settings-button"
+                      onClick={toggleMute}
+                      aria-pressed={volume === 0}
+                    >
+                      {volume === 0 ? "Sesi aç" : "Sesi kapat"}
+                    </button>
+                  </span>
+                }
+              />
+            </GroupCard>
+
+            <GroupCard>
+              <SettingsRow
                 icon={<HardDrive size={18} />}
                 title="Depolama"
-                desc="NVMe M.2 SSD 2 TB"
+                desc={`${SYSTEM_INFO.disk} · ${terabytes(SYSTEM_INFO.diskTotalGB - SYSTEM_INFO.diskUsedGB)} boş / ${terabytes(SYSTEM_INFO.diskTotalGB)}`}
+                onClick={() => openApp("explorer", { initialPath: ["Bu Bilgisayar"] })}
               />
               <SettingsRow
                 icon={<Battery size={18} />}
@@ -465,38 +646,36 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
                 }
               />
               <SettingsRow
-                icon={<Cpu size={18} />}
+                icon={<Info size={18} />}
                 title="Hakkında"
                 desc={OS_USER.hostname}
-                onClick={() =>
-                  document
-                    .getElementById("settings-about")
-                    ?.scrollIntoView({ behavior: "smooth" })
-                }
+                onClick={() => showSection("about", "smooth")}
               />
             </GroupCard>
 
-            <div id="settings-about" className="settings-group-card">
-              <h3 className="settings-group-title">Cihaz özellikleri</h3>
-              <div className="settings-group-body settings-about-rows">
-                <div className="settings-kv">
-                  <span>İşlemci</span>
-                  <span>AMD EPYC 9965 192-Core @ 2.25 GHz</span>
-                </div>
-                <div className="settings-kv">
-                  <span>Takılı RAM</span>
-                  <span>256 GB DDR5 ECC</span>
-                </div>
-                <div className="settings-kv">
-                  <span>Sistem türü</span>
-                  <span>64 bit işletim sistemi, x64 tabanlı işlemci</span>
-                </div>
-                <div className="settings-kv">
-                  <span>Edisyon</span>
-                  <span>Windows 11 Pro (React Web Edition)</span>
-                </div>
+            <GroupCard title="Cihaz özellikleri" section="about">
+              <div className="settings-about-rows">
+                {(
+                  [
+                    ["Cihaz adı", OS_USER.hostname],
+                    ["İşlemci", SYSTEM_INFO.cpu],
+                    [
+                      "Takılı RAM",
+                      `${SYSTEM_INFO.ramGB} GB ${SYSTEM_INFO.ramType} · ${ramSpeedMHz(readBiosSettings())} MHz`,
+                    ],
+                    ["Grafik kartı", `${SYSTEM_INFO.gpu} · ${SYSTEM_INFO.gpuMemoryGB} GB`],
+                    ["Sistem türü", "64 bit işletim sistemi, x64 tabanlı işlemci"],
+                    ["Sürüm", `${SYSTEM_INFO.os} (React Web Edition) ${SYSTEM_INFO.version}`],
+                    ["Derleme", SYSTEM_INFO.build],
+                  ] as const
+                ).map(([label, value]) => (
+                  <div className="settings-kv" key={label}>
+                    <span>{label}</span>
+                    <span>{value}</span>
+                  </div>
+                ))}
               </div>
-            </div>
+            </GroupCard>
           </div>
         )}
 
@@ -508,7 +687,7 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
               <SettingsRow
                 icon={<Bluetooth size={18} />}
                 title="Bluetooth"
-                desc="Yakındaki aygıtları bulun ve bağlayın"
+                desc="Yakındaki cihazları bulun ve bağlayın"
                 trailing={
                   <SettingsSwitch
                     active={bluetooth}
@@ -524,7 +703,7 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
                   title="Bağlı cihaz yok"
                   desc={
                     bluetooth
-                      ? "Bluetooth açık · yakın cihaz aranıyor"
+                      ? "Bluetooth açık · yakındaki cihazlar aranıyor"
                       : "Bluetooth kapalı"
                   }
                 />
@@ -544,23 +723,21 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
             <div className="settings-hero-card settings-hero-compact">
               <div className="settings-hero-copy">
                 <h2 className="settings-hero-title">Wi-Fi</h2>
-                <p
-                  className="settings-hero-sub"
-                  style={{
-                    color: wifi ? "#107c10" : undefined,
-                    fontWeight: 600,
-                  }}
-                >
-                  {wifi
-                    ? `Bağlı · ${WIFI_SSID} · İnternet erişimi`
-                    : "Bağlantı kapalı"}
+                <p className={`settings-hero-sub settings-network-status${isOnline ? " online" : ""}`}>
+                  {networkStatus}
                 </p>
                 <p className="settings-hero-meta">
-                  {wifi ? `SSID: ${WIFI_SSID} · 192.168.1.104 · 1000/1000 Mbps` : "Wi-Fi kapalı"}
+                  {isOnline
+                    ? `${NETWORK_INFO.linkMbps}/${NETWORK_INFO.linkMbps} Mbps`
+                    : "Web siteleri, indirmeler ve çevrimiçi uygulamalar kullanılamaz."}
                 </p>
               </div>
               <div className="settings-hero-device" aria-hidden>
-                <Wifi size={56} strokeWidth={1.25} />
+                {isOnline ? (
+                  <Wifi size={56} strokeWidth={1.25} />
+                ) : (
+                  <WifiOff size={56} strokeWidth={1.25} />
+                )}
               </div>
             </div>
             <GroupCard>
@@ -577,6 +754,12 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
                 }
               />
               <SettingsRow
+                icon={<Ethernet size={18} />}
+                title="Ethernet"
+                desc="Bağlı değil"
+              />
+              <SettingsRow
+                icon={<Plane size={18} />}
                 title="Uçak modu"
                 desc="Tüm kablosuz iletişimleri kapatır"
                 trailing={
@@ -588,6 +771,25 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
                 }
               />
             </GroupCard>
+            {isOnline && (
+              <GroupCard title={`${WIFI_SSID} özellikleri`}>
+                <div className="settings-about-rows">
+                  {(
+                    [
+                      ["IPv4 adresi", NETWORK_INFO.ipv4],
+                      ["Alt ağ maskesi", NETWORK_INFO.subnet],
+                      ["Ağ geçidi", NETWORK_INFO.gateway],
+                      ["DNS sunucusu", NETWORK_INFO.dns],
+                    ] as const
+                  ).map(([label, value]) => (
+                    <div className="settings-kv" key={label}>
+                      <span>{label}</span>
+                      <span>{value}</span>
+                    </div>
+                  ))}
+                </div>
+              </GroupCard>
+            )}
           </div>
         )}
 
@@ -657,29 +859,29 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
                 <SettingsRow
                   icon={<Image size={20} />}
                   title="Arka plan"
-                  desc="Resimler, düz renk, slayt gösterisi"
+                  desc="Resimler ve canlı duvar kağıdı"
                   onClick={() => goTo("personalization", "background")}
                 />
                 <SettingsRow
                   icon={<Paintbrush size={20} />}
                   title="Renkler"
-                  desc="Vurgu rengi, saydamlık efektleri, renk teması"
+                  desc="Vurgu rengi, açık ve koyu mod"
                   onClick={() => goTo("personalization", "colors")}
                 />
                 <SettingsRow
                   icon={<Lock size={20} />}
                   title="Kilit ekranı"
-                  desc="Kilit ekranı resimleri, uygulamalar, animasyonlar"
+                  desc="Masaüstü arka planınızı kullanır"
                 />
                 <SettingsRow
                   icon={<StartGlyph size={20} />}
                   title="Başlat"
-                  desc="Son kullanılan uygulamalar ve öğeler, klasörler"
+                  desc="Sabitlenen uygulamalar ve son kullanılan öğeler"
                 />
                 <SettingsRow
                   icon={<TaskbarGlyph size={20} />}
                   title="Görev çubuğu"
-                  desc="Görev çubuğu davranışları, sistem sabitlemeleri"
+                  desc="Simgeler ortalanır; uygulamaları sağ tıklayarak sabitleyebilirsiniz"
                 />
               </GroupCard>
             )}
@@ -690,12 +892,12 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
                   icon={<Image size={20} />}
                   title="Arka planınızı kişiselleştirin"
                   desc="Seçtiğiniz resim tüm masaüstlerinde kullanılır"
-                  trailing={<span className="settings-row-value">{isLiveWallpaper(wallpaper) ? "Canlı" : "Resim"}</span>}
+                  trailing={<span className="settings-row-value">{wallpaperName(wallpaper)}</span>}
                 />
                 <div className="settings-row-extra">
-                  <span className="settings-row-desc">Son kullanılan resimler</span>
+                  <span className="settings-row-desc">Bir resim seçin</span>
                   <div className="wallpapers-grid">
-                    {WALLPAPERS.map((wallUrl, idx) => {
+                    {WALLPAPERS.map((wallUrl) => {
                       const live = isLiveWallpaper(wallUrl);
                       return (
                         <button
@@ -704,7 +906,8 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
                           className={`wallpaper-thumb${live ? " wallpaper-thumb--live" : ""}${wallpaper === wallUrl ? " active" : ""}`}
                           style={live ? undefined : { backgroundImage: `url(${wallUrl})` }}
                           onClick={() => setWallpaper(wallUrl)}
-                          aria-label={live ? "Canlı duvar kağıdı" : `Duvar kağıdı ${idx}`}
+                          aria-label={wallpaperName(wallUrl)}
+                          title={wallpaperName(wallUrl)}
                           aria-pressed={wallpaper === wallUrl}
                         >
                           {live && (
@@ -727,7 +930,7 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
                   <SettingsRow
                     icon={theme === "dark" ? <Moon size={20} /> : <Sun size={20} />}
                     title="Modunuzu seçin"
-                    desc="Windows'da ve uygulamalarınızda görünen renkleri değiştirin"
+                    desc="Windows ve uygulamalarınızda görünen renkleri değiştirin"
                     trailing={
                       <select
                         className="settings-select"
@@ -791,16 +994,30 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
         {activeTab === "apps" && (
           <div className="settings-tab-view animate-fade-in">
             <h1 className="settings-title">Uygulamalar</h1>
-            <GroupCard title="Yüklü uygulamalar">
-              <SettingsRow title="Dosya Gezgini" desc="Sürüm 11.0.1 (Sistem)" />
-              <SettingsRow title="Microsoft Edge" desc="Sürüm 122 (Sistem)" />
-              <SettingsRow title="Not Defteri" desc="Sürüm 11.2312 (Sistem)" />
-              <SettingsRow title="Sistem Ayarları" desc="Sürüm 11.26H2" />
-              <SettingsRow
-                title="Free Download Manager"
-                desc="Sürüm 6.20.0"
-              />
-              <SettingsRow title="qBittorrent" desc="Sürüm 4.6.3" />
+            <GroupCard title={`Yüklü uygulamalar (${installedApps.length})`}>
+              {installedApps.map((app) => {
+                const storeApp = STORE_APPS.find((item) => item.id === app.id);
+                return (
+                  <SettingsRow
+                    key={app.id}
+                    icon={<AppWindowIcon appId={app.id} size={20} />}
+                    title={app.title}
+                    desc={storeApp?.author ?? "Yerleşik uygulama"}
+                    trailing={
+                      storeApp && (
+                        <button
+                          type="button"
+                          className="settings-button"
+                          onClick={() => void uninstall(app.id, app.title)}
+                          aria-label={`${app.title} uygulamasını kaldır`}
+                        >
+                          Kaldır
+                        </button>
+                      )
+                    }
+                  />
+                );
+              })}
             </GroupCard>
           </div>
         )}
@@ -825,15 +1042,8 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
             </div>
             <GroupCard>
               <SettingsRow
-                title="Ayarlarımı eşitle"
-                desc="Tema ve dil tercihlerini senkronize et"
-                trailing={
-                  <SettingsSwitch
-                    active={mockSettings.developerMode}
-                    onClick={() => toggleMockSetting("developerMode")}
-                    label="Eşitleme"
-                  />
-                }
+                title="Ayarların saklandığı yer"
+                desc="Dosyalarınız ve tercihleriniz yalnızca bu tarayıcıda tutulur"
               />
             </GroupCard>
           </div>
@@ -845,14 +1055,12 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
             <h1 className="settings-title">Zaman ve dil</h1>
             <GroupCard>
               <SettingsRow
-                title="Saati otomatik olarak ayarla"
-                desc="İnternet saat sunucusu"
+                title="Tarih ve saat"
+                desc="Bilgisayarınızın saatini kullanır"
                 trailing={
-                  <SettingsSwitch
-                    active={mockSettings.autoTime}
-                    onClick={() => toggleMockSetting("autoTime")}
-                    label="Otomatik saat"
-                  />
+                  <span className="settings-row-value">
+                    {new Date(now).toLocaleString("tr-TR", { dateStyle: "long", timeStyle: "short" })}
+                  </span>
                 }
               />
               <SettingsRow
@@ -861,7 +1069,7 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
               />
               <SettingsRow
                 title="Saat dilimi"
-                desc="(UTC+03:00) İstanbul"
+                desc={timeZoneLabel(now)}
               />
             </GroupCard>
           </div>
@@ -871,27 +1079,22 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
         {activeTab === "accessibility" && (
           <div className="settings-tab-view animate-fade-in">
             <h1 className="settings-title">Erişilebilirlik</h1>
-            <GroupCard title="Görme ve işitme">
+            <GroupCard title="Görme">
               <SettingsRow
                 title="Ekran Okuyucusu"
-                desc="Metinleri ve düğmeleri sesli okur"
-                trailing={
-                  <SettingsSwitch
-                    active={mockSettings.narrator}
-                    onClick={() => toggleMockSetting("narrator")}
-                    label="Ekran Okuyucusu"
-                  />
+                desc={
+                  canNarrate()
+                    ? "Klavyeyle gezinirken seçilen düğmeyi veya alanı sesli okur"
+                    : "Bu tarayıcı sesli okumayı desteklemiyor"
                 }
-              />
-              <SettingsRow
-                title="Mono ses"
-                desc="Sol ve sağ kanalları birleştirir"
                 trailing={
-                  <SettingsSwitch
-                    active={mockSettings.monoAudio}
-                    onClick={() => toggleMockSetting("monoAudio")}
-                    label="Mono ses"
-                  />
+                  canNarrate() && (
+                    <SettingsSwitch
+                      active={preferences.narrator}
+                      onClick={() => setPreference("narrator", !preferences.narrator)}
+                      label="Ekran Okuyucusu"
+                    />
+                  )
                 }
               />
             </GroupCard>
@@ -905,11 +1108,11 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
             <GroupCard title="Uygulama izinleri">
               <SettingsRow
                 title="Konum"
-                desc="Harita ve hava durumu için konum"
+                desc="Hava durumu bulunduğunuz şehri gösterir"
                 trailing={
                   <SettingsSwitch
-                    active={mockSettings.locationServices}
-                    onClick={() => toggleMockSetting("locationServices")}
+                    active={preferences.locationServices}
+                    onClick={() => setPreference("locationServices", !preferences.locationServices)}
                     label="Konum"
                   />
                 }
@@ -919,22 +1122,15 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
                 desc="Uygulamaların kamera erişimi"
                 trailing={
                   <SettingsSwitch
-                    active={mockSettings.cameraAccess}
-                    onClick={() => toggleMockSetting("cameraAccess")}
+                    active={preferences.cameraAccess}
+                    onClick={() => setPreference("cameraAccess", !preferences.cameraAccess)}
                     label="Kamera"
                   />
                 }
               />
               <SettingsRow
                 title="Mikrofon"
-                desc="Uygulamaların mikrofon erişimi"
-                trailing={
-                  <SettingsSwitch
-                    active={mockSettings.microphoneAccess}
-                    onClick={() => toggleMockSetting("microphoneAccess")}
-                    label="Mikrofon"
-                  />
-                }
+                desc="Mikrofon kullanan yüklü uygulama yok"
               />
             </GroupCard>
           </div>
@@ -946,16 +1142,22 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
             <h1 className="settings-title">Windows Update</h1>
             <div className="settings-hero-card settings-hero-compact">
               <div className="settings-hero-copy">
-                <h2 className="settings-hero-title">{updateHeader}</h2>
-                <p className="settings-hero-sub">{updateCheckedText}</p>
+                <h2 className="settings-hero-title" role="status">
+                  {updateHeader}
+                </h2>
+                <p className="settings-hero-sub">
+                  {updateFailed && !isCheckingUpdate
+                    ? "İnternete bağlı değilsiniz. Bağlantınızı denetleyip yeniden deneyin."
+                    : lastCheck}
+                </p>
                 <button
                   type="button"
                   className="settings-hero-cta"
-                  onClick={handleCheckForUpdates}
+                  onClick={() => setIsCheckingUpdate(true)}
                   disabled={isCheckingUpdate}
                 >
                   {isCheckingUpdate
-                    ? "Denetleniyor..."
+                    ? "Denetleniyor…"
                     : "Güncelleştirmeleri denetle"}
                 </button>
               </div>
@@ -973,8 +1175,8 @@ export const SettingsApp: React.FC<SettingsProps> = ({ params }) => {
                 desc="Güvenlik düzeltmelerini otomatik alın"
                 trailing={
                   <SettingsSwitch
-                    active={mockSettings.autoUpdate}
-                    onClick={() => toggleMockSetting("autoUpdate")}
+                    active={preferences.autoUpdate}
+                    onClick={() => setPreference("autoUpdate", !preferences.autoUpdate)}
                     label="Otomatik güncelleştirme"
                   />
                 }

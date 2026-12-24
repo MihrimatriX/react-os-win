@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fbfdff"/><stop offset="1" stop-color="#c3d3e3"/></linearGradient>
+    <linearGradient id="r" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#d5e1ec"/></linearGradient>
+    <linearGradient id="i" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7f96ac"/><stop offset="1" stop-color="#a9bccd"/></linearGradient>
+    <linearGradient id="a" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f9bf0"/><stop offset="1" stop-color="#0a5fbd"/></linearGradient>
+  </defs>
+  <ellipse cx="32" cy="15.5" rx="21" ry="5" fill="url(#i)"/>
+  <g stroke="#b9c4cf" stroke-width="1" stroke-linejoin="round">
+    <path d="M17 17 14.5 7.5 27 4l3 13z" fill="#fff"/>
+    <path d="m31 17-1-13.5 12-1.5 5 7-2 8z" fill="#eef3f8"/>
+    <path d="m24 17 3.5-9.5 8 1L38 17z" fill="#fdfefe"/>
+    <path d="m43 17 1.5-8 6.5 2-1.5 6z" fill="#fff"/>
+  </g>
+  <path d="m18.5 9.8 7-1.9m-6.2 4.6 5.4-1.4M33.5 6.8l6.5-.8" stroke="#8fb6dc" stroke-width="1.2" stroke-linecap="round"/>
+  <path d="M10.5 15.5c0 2.9 9.6 5 21.500 5s21.500-2.100 21.500-5L49.300 56.800C49 59.700 46.500 62 43.600 62H20.400c-2.900 0-5.400-2.300-5.700-5.200z" fill="url(#b)" stroke="#9fb2c4" stroke-width="1"/>
+  <path d="M10.500 15.500c0 2.900 9.600 5 21.500 5s21.500-2.100 21.500-5" fill="none" stroke="url(#r)" stroke-width="2.600"/>
+  <g transform="translate(20 28.500) scale(1.200)"><path d="M8.9 3.04a1.25 1.25 0 0 1 2.2 0l1.66 3.1-1.02-.35a.75.75 0 0 0-.48 1.42l3 1a.75.75 0 0 0 .98-.59l.5-3a.75.75 0 1 0-1.48-.24l-.17 1.04-1.67-3.1a2.75 2.75 0 0 0-4.84 0L5.84 5.57a.75.75 0 0 0 1.33.7zm8.04 10.87-1.91-3.56a.75.75 0 1 1 1.32-.71l1.91 3.56a2.75 2.75 0 0 1-2.42 4.05H12.3l.72.72a.75.75 0 1 1-1.06 1.06l-2-2a.75.75 0 0 1 0-1.06l2-2a.75.75 0 1 1 1.06 1.06l-.72.72h3.53c.94 0 1.55-1 1.1-1.84m-9.69 1.84a.75.75 0 0 1 0 1.5H4.16a2.75 2.75 0 0 1-2.42-4.05L3.6 9.76l-1.35.45a.75.75 0 1 1-.48-1.42l3-1a.75.75 0 0 1 .95.47l1 3a.75.75 0 1 1-1.42.48l-.4-1.22-1.83 3.39c-.44.83.16 1.84 1.1 1.84z" fill="url(#a)"/></g>
+</svg>

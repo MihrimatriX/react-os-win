@@ -9,6 +9,8 @@ import {
 } from "../../context/WindowContext";
 import { requestSnapAssist } from "../../snapAssist";
 import { useSystem } from "../../context/SystemContext";
+import { confirmWindowClose } from "../../closeGuards";
+import { taskbarHeight } from "../../taskbarMetrics";
 import type {
   AppWindow,
   SnapLayout,
@@ -21,6 +23,20 @@ import {
 } from "../Common/Win11Icons";
 import { AppWindowIcon } from "../Common/Win11Icons";
 import "./window.css";
+
+const SNAP_ZONE_LABELS: Record<SnapLayout, string> = {
+  "left-half": "sol yarı",
+  "right-half": "sağ yarı",
+  "left-third": "sol üçte bir",
+  "center-third": "orta üçte bir",
+  "right-third": "sağ üçte bir",
+  "left-twothird": "sol üçte iki",
+  "right-twothird": "sağ üçte iki",
+  "top-left": "sol üst çeyrek",
+  "top-right": "sağ üst çeyrek",
+  "bottom-left": "sol alt çeyrek",
+  "bottom-right": "sağ alt çeyrek",
+};
 
 interface WindowProps {
   win: AppWindow;
@@ -43,7 +59,7 @@ export const Window: React.FC<WindowProps> = ({ win, children, offDesktop = fals
     updateWindowSize,
     snapWindow,
   } = useWindow();
-  const { closeSystemPanels } = useSystem();
+  const { closeSystemPanels, bootStage } = useSystem();
 
   const winRef = useRef<HTMLDivElement>(null);
   const isActive = activeWindowId === win.id;
@@ -55,11 +71,30 @@ export const Window: React.FC<WindowProps> = ({ win, children, offDesktop = fals
   const [phase, setPhase] = useState<MotionPhase>("idle");
   const [lastMinimized, setLastMinimized] = useState(win.isMinimized);
   // After the open animation, drop it so later animation swaps don't replay it.
-  const [opened, setOpened] = useState(false);
+  // Windows restored from the last session have no open animation to run.
+  const [opened, setOpened] = useState(win.isMinimized || win.isMaximized);
   if (lastMinimized !== win.isMinimized) {
     setLastMinimized(win.isMinimized);
     setPhase(win.isMinimized ? "minimizing" : "restoring");
   }
+
+  // Keyboard focus follows the active window, back to the control that had it.
+  const lastFocusedRef = useRef<HTMLElement | null>(null);
+  // False on the lock screen, so unlocking hands the focus back.
+  const shouldHoldFocus =
+    isActive && !win.isMinimized && !offDesktop && bootStage === "desktop";
+  useEffect(() => {
+    const container = winRef.current;
+    if (!shouldHoldFocus || !container) return;
+    if (container.contains(document.activeElement)) return;
+    const last = lastFocusedRef.current;
+    const target = last?.isConnected && container.contains(last) ? last : container;
+    target.focus({ preventScroll: true });
+  }, [shouldHoldFocus]);
+
+  const requestClose = async () => {
+    if (await confirmWindowClose(win.id)) setPhase("closing");
+  };
 
   // Snap Layouts state
   const [showSnapLayouts, setShowSnapLayouts] = useState(false);
@@ -124,7 +159,7 @@ export const Window: React.FC<WindowProps> = ({ win, children, offDesktop = fals
         return;
       }
 
-      const workHeight = Math.max(200, window.innerHeight - 48);
+      const workHeight = Math.max(200, window.innerHeight - taskbarHeight());
       const visibleGrip = Math.min(120, dragStart.winW);
       const nextX = Math.min(
         window.innerWidth - visibleGrip,
@@ -213,7 +248,7 @@ export const Window: React.FC<WindowProps> = ({ win, children, offDesktop = fals
       let newY = resizeStart.winY;
 
       const workWidth = Math.max(280, window.innerWidth);
-      const workHeight = Math.max(200, window.innerHeight - 48);
+      const workHeight = Math.max(200, window.innerHeight - taskbarHeight());
       const minWidth = Math.min(280, workWidth);
       const minHeight = Math.min(200, workHeight);
 
@@ -361,7 +396,7 @@ export const Window: React.FC<WindowProps> = ({ win, children, offDesktop = fals
     if (phase === "minimizing" || phase === "restoring") {
       // Vector from the window centre to its taskbar button.
       const box = win.isMaximized
-        ? { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight - 48 }
+        ? { x: 0, y: 0, w: window.innerWidth, h: window.innerHeight - taskbarHeight() }
         : { x: win.x, y: win.y, w: win.width, h: win.height };
       const btn = document
         .querySelector<HTMLElement>(`.app-icon-btn[data-app-id="${win.appId}"]`)
@@ -405,6 +440,10 @@ export const Window: React.FC<WindowProps> = ({ win, children, offDesktop = fals
       <div
       ref={winRef}
       data-window-id={win.id}
+      tabIndex={-1}
+      onFocusCapture={(e) => {
+        if (e.target !== e.currentTarget) lastFocusedRef.current = e.target;
+      }}
       className={`window-container ${isActive ? "active" : ""} ${
         win.isMaximized ? "maximized" : ""
       } ${win.isMinimized ? "minimized" : ""}`}
@@ -415,9 +454,18 @@ export const Window: React.FC<WindowProps> = ({ win, children, offDesktop = fals
         else if (phase !== "idle") setPhase("idle");
         else if (!opened) setOpened(true);
       }}
-      onMouseDown={() => {
+      onMouseDown={(e) => {
         focusWindow(win.id);
         closeSystemPanels();
+        // Moving or resizing a window leaves the caret where it was in it.
+        const target = e.target as HTMLElement;
+        if (
+          target.closest(".resizer, .window-titlebar, .chrome-caption-drag, .wt-caption-drag") &&
+          !target.closest("button, a, input, [role='tab']") &&
+          e.currentTarget.contains(document.activeElement)
+        ) {
+          e.preventDefault();
+        }
       }}
       onTouchStart={() => {
         focusWindow(win.id);
@@ -504,11 +552,11 @@ export const Window: React.FC<WindowProps> = ({ win, children, offDesktop = fals
               <button
                 className="ctrl-btn btn-max"
                 onClick={() => maximizeWindow(win.id)}
-                title={win.isMaximized ? "Aşağı Ekran" : "Ekranı Kapla"}
+                title={win.isMaximized ? "Önceki Boyut" : "Ekranı Kapla"}
                 aria-label={
                   win.isMaximized
-                    ? `${win.title} penceresini geri yükle`
-                    : `${win.title} penceresini ekranı kapla`
+                    ? `${win.title} penceresini önceki boyutuna getir`
+                    : `${win.title} penceresini ekranı kaplayacak şekilde büyüt`
                 }
               >
                 {win.isMaximized ? <CaptionRestoreGlyph /> : <CaptionMaximizeGlyph />}
@@ -536,7 +584,7 @@ export const Window: React.FC<WindowProps> = ({ win, children, offDesktop = fals
                               height: `${z.height}%`,
                             }}
                             onClick={() => handleSnap(zone, group)}
-                            aria-label={`Pencereyi yerleştir: ${zone}`}
+                            aria-label={`Pencereyi yerleştir: ${SNAP_ZONE_LABELS[zone]}`}
                           />
                         );
                       })}
@@ -548,7 +596,7 @@ export const Window: React.FC<WindowProps> = ({ win, children, offDesktop = fals
 
             <button
               className="ctrl-btn btn-close"
-              onClick={() => setPhase("closing")}
+              onClick={() => void requestClose()}
               title="Kapat"
               aria-label={`${win.title} penceresini kapat`}
             >

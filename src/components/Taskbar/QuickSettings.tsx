@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React from "react";
 import { useSystem } from "../../context/SystemContext";
 import { useWindow } from "../../context/WindowContext";
 import {
@@ -15,12 +15,12 @@ import {
   Accessibility,
   Leaf,
   Moon,
-  Pencil,
 } from "../Common/FluentIcons";
 import {
   wifiStatusLabel,
   bluetoothStatusLabel,
 } from "../../networkState";
+import { setPreference, usePreferences } from "../../preferences";
 import "./quicksettings.css";
 
 export const QuickSettings: React.FC = () => {
@@ -33,6 +33,7 @@ export const QuickSettings: React.FC = () => {
     setBluetooth,
     volume,
     setVolume,
+    toggleMute,
     brightness,
     setBrightness,
     airplaneMode,
@@ -42,16 +43,7 @@ export const QuickSettings: React.FC = () => {
   } = useSystem();
 
   const { openApp } = useWindow();
-  const [editMode, setEditMode] = useState(false);
-  // Night light lives on <html> so it survives the flyout unmounting.
-  const [nightLight, setNightLightState] = useState(
-    () => document.documentElement.hasAttribute("data-night-light"),
-  );
-  const setNightLight = (on: boolean) => {
-    if (on) document.documentElement.setAttribute("data-night-light", "");
-    else document.documentElement.removeAttribute("data-night-light");
-    setNightLightState(on);
-  };
+  const { nightLight } = usePreferences();
 
   if (!isQuickSettingsOpen) return null;
 
@@ -61,6 +53,7 @@ export const QuickSettings: React.FC = () => {
   };
 
   const playVolumeBeep = (volLevel: number) => {
+    if (volLevel === 0) return;
     try {
       const AudioCtx =
         window.AudioContext ||
@@ -119,7 +112,8 @@ export const QuickSettings: React.FC = () => {
       label: "Gece ışığı",
       active: nightLight,
       icon: <Moon size={16} />,
-      onToggle: () => setNightLight(!nightLight),
+      onToggle: () => setPreference("nightLight", !nightLight),
+      onExpand: () => openSettings("display"),
     },
     {
       id: "a11y",
@@ -139,7 +133,7 @@ export const QuickSettings: React.FC = () => {
       onClick={(e) => e.stopPropagation()}
     >
       <div className="qs-body">
-        <div className={`qs-tiles ${editMode ? "editing" : ""}`}>
+        <div className="qs-tiles">
           {tiles.map((tile) => (
             <div key={tile.id} className="qs-tile-cell">
               <div
@@ -192,7 +186,7 @@ export const QuickSettings: React.FC = () => {
             <button
               type="button"
               className="qs-slider-icon qs-slider-mute"
-              onClick={() => setVolume(volume === 0 ? 70 : 0)}
+              onClick={toggleMute}
               aria-label={volume === 0 ? "Sesi aç" : "Sesi kapat"}
             >
               {volume === 0 ? <VolumeX size={16} /> : <Volume2 size={16} />}
@@ -205,6 +199,9 @@ export const QuickSettings: React.FC = () => {
               onChange={(e) => setVolume(parseInt(e.target.value, 10))}
               onMouseUp={() => playVolumeBeep(volume)}
               onTouchEnd={() => playVolumeBeep(volume)}
+              onKeyUp={(e) => {
+                if (e.key.startsWith("Arrow")) playVolumeBeep(volume);
+              }}
               className="qs-slider"
               style={{ ["--val" as string]: `${volume}%` }}
               aria-label="Ses düzeyi"
@@ -213,8 +210,9 @@ export const QuickSettings: React.FC = () => {
             <button
               type="button"
               className="qs-slider-trailing"
-              onClick={() => openSettings("system")}
-              aria-label="Ses çıkışını seç"
+              onClick={() => openSettings("sound")}
+              title="Ses ayarları"
+              aria-label="Ses ayarları"
             >
               <ChevronRight size={12} />
             </button>
@@ -228,16 +226,6 @@ export const QuickSettings: React.FC = () => {
           <span>%100</span>
         </div>
         <div className="qs-footer-actions">
-          <button
-            type="button"
-            className={`qs-footer-btn ${editMode ? "active" : ""}`}
-            title="Hızlı ayarları düzenle"
-            aria-label="Hızlı ayarları düzenle"
-            aria-pressed={editMode}
-            onClick={() => setEditMode((v) => !v)}
-          >
-            <Pencil size={16} />
-          </button>
           <button
             type="button"
             className="qs-footer-btn"
